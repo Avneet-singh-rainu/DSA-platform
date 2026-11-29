@@ -39,7 +39,9 @@ const TopicRows = ({ groups, basePath = "/topics" }) => {
             {initials(g.name)}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold truncate">{g.name}</span>
+            <span className="block whitespace-normal break-words font-semibold text-slate-900 dark:text-white">
+              {g.name}
+            </span>
             <span className="block text-xs text-slate-500 dark:text-slate-400">
               {g.total} problem{g.total !== 1 ? "s" : ""} ·{" "}
               <span className={levelClass("Easy")}>{g.counts.Easy || 0} Easy</span>
