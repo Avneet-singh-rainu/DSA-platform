@@ -158,12 +158,15 @@ const TrackTopics = () => {
 
   return (
     <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen py-8">
-      <div className={`container mx-auto px-4 ${allArticles ? "" : "max-w-3xl"}`}>
+      <div className={`w-full px-4 ${allArticles ? "" : "mx-auto max-w-3xl"}`}>
         <Link
           to="/topics"
-          className="text-emerald-700 dark:text-emerald-400 hover:underline text-sm"
+          className="group mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-900/60 dark:hover:text-white"
         >
-          ← All tracks
+          <span className="text-base leading-none transition-transform group-hover:-translate-x-0.5">
+            ←
+          </span>
+          All tracks
         </Link>
         <h1 className="text-3xl font-bold text-center mb-2 capitalize mt-2">
           {track}

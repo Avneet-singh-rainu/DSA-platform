@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import ArticleView from "./ArticleView";
 
 // Docs layout for article tracks: organised, collapsible topic sidebar + article.
 // groups: [{ name, items: [{...article}] }]
+const clampWidth = (width) =>
+  Math.min(420, Math.max(200, Math.min(width, window.innerWidth * 0.4)));
+
 const TrackDocs = ({ groups = [] }) => {
   const sortedGroups = useMemo(
     () => [...groups].sort((a, b) => a.name.localeCompare(b.name)),
@@ -20,11 +23,16 @@ const TrackDocs = ({ groups = [] }) => {
   const [selectedId, setSelectedId] = useState(null);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(288);
-  const [openGroups, setOpenGroups] = useState(
-    () => new Set(groups.map((g) => g.name))
-  );
+  const [sidebarWidth, setSidebarWidth] = useState(260);
+
+  // Every group starts collapsed. Tap a group name to expand it.
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+
+  useEffect(() => {
+    const onResize = () => setSidebarWidth((width) => clampWidth(width));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const selected =
     all.find((a) => (a._id || a.id) === selectedId) || all[0] || null;
@@ -64,7 +72,7 @@ const TrackDocs = ({ groups = [] }) => {
     const startWidth = sidebarWidth;
     const onMove = (moveEvent) => {
       const next = startWidth + moveEvent.clientX - startX;
-      setSidebarWidth(Math.min(420, Math.max(220, next)));
+      setSidebarWidth(clampWidth(next));
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -176,25 +184,16 @@ const TrackDocs = ({ groups = [] }) => {
       className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-5"
       style={{ "--sidebar-w": `${sidebarWidth}px` }}
     >
-      <div className="flex items-center justify-between gap-2">
+      {!mobileOpen && (
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
+          aria-label="Open topics"
+          className="fixed left-3 top-[4.5rem] z-30 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
         >
           ☰ Topics
         </button>
-        <button
-          type="button"
-          onClick={() => setDesktopCollapsed((value) => !value)}
-          className="hidden rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 lg:inline-flex"
-        >
-          {desktopCollapsed ? "Show topics →" : "← Hide topics"}
-        </button>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-          {selected.title}
-        </p>
-      </div>
+      )}
 
       {mobileOpen && (
         <div
@@ -205,20 +204,21 @@ const TrackDocs = ({ groups = [] }) => {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm -translate-x-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:max-h-[calc(100vh-6rem)] lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm -translate-x-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
           mobileOpen ? "translate-x-0" : ""
-        } ${desktopCollapsed ? "lg:hidden" : ""}`}
+        }`}
       >
         {sidebar}
-        {!desktopCollapsed && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize topics sidebar"
-            onPointerDown={startResize}
-            className="absolute right-0 top-0 hidden h-full w-1.5 cursor-col-resize touch-none hover:bg-emerald-400/60 lg:block"
-          />
-        )}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Drag to resize topics sidebar"
+          title="Drag to resize"
+          onPointerDown={startResize}
+          className="group absolute right-0 top-0 hidden h-full w-3 cursor-col-resize touch-none lg:block"
+        >
+          <span className="absolute right-0 top-1/2 h-12 w-1.5 -translate-y-1/2 rounded-full bg-slate-300 transition-colors group-hover:bg-emerald-500 dark:bg-slate-600" />
+        </div>
       </aside>
 
       <div className="min-w-0 flex-1">
