@@ -257,7 +257,7 @@ const TrackTopics = () => {
                   <button
                     key={id}
                     onClick={() => openItem(gName, item)}
-                    className="w-full flex items-center gap-3 py-2.5 px-2 hover:bg-slate-100 dark:hover:bg-slate-900 text-left"
+                    className="w-full flex items-start gap-3 py-2.5 px-2 hover:bg-slate-100 dark:hover:bg-slate-900 text-left"
                   >
                     <span
                       title={done ? "Solved" : "Unsolved"}
@@ -271,13 +271,13 @@ const TrackTopics = () => {
                       {(safePage - 1) * PAGE_SIZE + i + 1}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-base font-medium truncate">
+                      <span className="block whitespace-normal break-words text-base font-medium text-slate-900 dark:text-white">
                         {item.title}
                         {marked && (
                           <span className="text-amber-500 ml-1.5">★</span>
                         )}
                       </span>
-                      <span className="block text-xs text-slate-400 dark:text-slate-500 truncate">
+                      <span className="mt-0.5 block whitespace-normal break-words text-xs text-slate-500 dark:text-slate-400">
                         {gName} · {(item.tags || []).slice(0, 3).join(" · ")}
                         {done && " · Solved"}
                       </span>

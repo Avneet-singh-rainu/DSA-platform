@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../utils/authApi";
 import fetchUserByid from "../utils/fetchUserById";
 import ArticleView from "./ArticleView";
+import MarkdownContent from "./MarkdownContent";
 
 function getStoredUser() {
   try {
@@ -294,9 +295,22 @@ function CodeEditor() {
                 {(data.tags || []).join(" · ")}
               </div>
             )}
-            <p className="text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
+            <p className="mb-4 whitespace-normal break-words leading-relaxed text-slate-700 dark:text-slate-300">
               {data.desc}
             </p>
+
+            {data.content && (
+              <div className="mb-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <h2 className="mb-2 text-xl font-bold text-slate-900 dark:text-white">
+                  Problem statement
+                </h2>
+                <MarkdownContent
+                  content={data.content}
+                  images={data.exampleImages || []}
+                  className="text-base"
+                />
+              </div>
+            )}
 
             {(data.examples || []).map((v, i) => (
               <div
