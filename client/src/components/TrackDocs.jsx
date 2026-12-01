@@ -219,7 +219,7 @@ const TrackDocs = ({ groups = [] }) => {
           type="button"
           onClick={() => setMobileOpen(true)}
           aria-label="Open topics"
-          className="flex w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
+          className="sticky top-[3.75rem] z-30 flex w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
         >
           ☰ Topics
         </button>
@@ -258,7 +258,7 @@ const TrackDocs = ({ groups = [] }) => {
             onClick={() => setCollapsed(false)}
             aria-label="Show topics sidebar"
             aria-expanded="false"
-            className="mb-2 hidden w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:flex"
+            className="mb-2 hidden w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:sticky lg:top-[3.75rem] lg:z-30 lg:flex"
           >
             ☰ Topics
           </button>
