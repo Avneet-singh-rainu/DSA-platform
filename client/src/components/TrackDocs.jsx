@@ -24,6 +24,25 @@ const TrackDocs = ({ groups = [] }) => {
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(260);
+  // Desktop users can fold the sidebar away; the choice is remembered.
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("eatcode-docs-sidebar") === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "eatcode-docs-sidebar",
+        collapsed ? "collapsed" : "open"
+      );
+    } catch {
+      // Storage can be unavailable in private/incognito contexts.
+    }
+  }, [collapsed]);
 
   // Every group starts collapsed. Tap a group name to expand it.
   const [openGroups, setOpenGroups] = useState(() => new Set());
@@ -111,6 +130,15 @@ const TrackDocs = ({ groups = [] }) => {
             className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white lg:hidden"
           >
             ✕
+          </button>
+          <button
+            type="button"
+            aria-label="Collapse topics sidebar"
+            title="Collapse sidebar"
+            onClick={() => setCollapsed(true)}
+            className="hidden shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white lg:block"
+          >
+            «
           </button>
         </div>
         <input
@@ -206,9 +234,9 @@ const TrackDocs = ({ groups = [] }) => {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:flex lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
+          collapsed ? "lg:hidden" : "lg:flex"
+        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {sidebar}
         <div
@@ -224,6 +252,17 @@ const TrackDocs = ({ groups = [] }) => {
       </aside>
 
       <div className="min-w-0 flex-1">
+        {collapsed && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            aria-label="Show topics sidebar"
+            aria-expanded="false"
+            className="mb-2 hidden w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:flex"
+          >
+            ☰ Topics
+          </button>
+        )}
         <ArticleView data={selected} />
       </div>
     </div>
