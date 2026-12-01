@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
+import remarkColorText from "../utils/remarkColorText";
 
 export const HIGHLIGHT_COLORS = [
   { key: "yellow", label: "Yellow", swatch: "#fde68a" },
@@ -227,7 +228,7 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
   const rendered = useMemo(
     () => (
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkColorText]}
         urlTransform={(url) => url}
         components={components}
       >

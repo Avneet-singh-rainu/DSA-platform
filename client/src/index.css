@@ -37,3 +37,44 @@
   background-color: #fed7aa;
   color: #431407;
 }
+
+/* Author-marked text: ==text== / ==green:text== and ++text++ / ++red:text++ */
+.markdown-body mark[class^="hl-"] {
+  padding: 0 0.16em;
+  border-radius: 0.22em;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.markdown-body mark.hl-yellow { background-color: #fde68a; }
+.markdown-body mark.hl-green { background-color: #bbf7d0; }
+.markdown-body mark.hl-blue { background-color: #bfdbfe; }
+.markdown-body mark.hl-pink { background-color: #fbcfe8; }
+.markdown-body mark.hl-orange { background-color: #fed7aa; }
+.markdown-body mark.hl-red { background-color: #fecaca; }
+.markdown-body mark.hl-emerald { background-color: #a7f3d0; }
+
+.dark .markdown-body mark.hl-yellow { background-color: rgba(253, 230, 138, 0.28); }
+.dark .markdown-body mark.hl-green { background-color: rgba(187, 247, 208, 0.26); }
+.dark .markdown-body mark.hl-blue { background-color: rgba(191, 219, 254, 0.26); }
+.dark .markdown-body mark.hl-pink { background-color: rgba(251, 207, 232, 0.26); }
+.dark .markdown-body mark.hl-orange { background-color: rgba(254, 215, 170, 0.26); }
+.dark .markdown-body mark.hl-red { background-color: rgba(254, 202, 202, 0.24); }
+.dark .markdown-body mark.hl-emerald { background-color: rgba(167, 243, 208, 0.24); }
+
+.markdown-body .ink-yellow { color: #a16207; }
+.markdown-body .ink-green { color: #15803d; }
+.markdown-body .ink-blue { color: #1d4ed8; }
+.markdown-body .ink-pink { color: #be185d; }
+.markdown-body .ink-orange { color: #c2410c; }
+.markdown-body .ink-red { color: #b91c1c; }
+.markdown-body .ink-emerald { color: #047857; }
+
+.dark .markdown-body .ink-yellow { color: #facc15; }
+.dark .markdown-body .ink-green { color: #4ade80; }
+.dark .markdown-body .ink-blue { color: #60a5fa; }
+.dark .markdown-body .ink-pink { color: #f472b6; }
+.dark .markdown-body .ink-orange { color: #fb923c; }
+.dark .markdown-body .ink-red { color: #f87171; }
+.dark .markdown-body .ink-emerald { color: #34d399; }
