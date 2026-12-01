@@ -17,6 +17,62 @@ const WIDTHS = [
   { label: "Thick", value: 8 },
 ];
 
+const iconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.8,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": "true",
+};
+
+const PenIcon = ({ className = "" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+);
+
+const EraserIcon = ({ className = "" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8l9.6-9.6a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L14 21" />
+    <path d="M22 21H7" />
+    <path d="m5 11 9 9" />
+  </svg>
+);
+
+const UndoIcon = ({ className = "" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </svg>
+);
+
+const TrashIcon = ({ className = "" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M3 6h18" />
+    <path d="M8 6V4h8v2" />
+    <path d="m19 6-1 14H6L5 6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+  </svg>
+);
+
+const CheckIcon = ({ className = "" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="m20 6-11 11-5-5" />
+  </svg>
+);
+
+const isLightColor = (hex) => {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+};
+
 const prepareCanvas = (canvas) => {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
@@ -330,10 +386,19 @@ const DrawingBoard = ({ storageKey, onActivate }) => {
   };
 
   const clear = () => {
+    if (!strokesRef.current.length) return;
+    if (!window.confirm("Remove every stroke on this page?")) return;
     updateStrokes([]);
     const canvas = canvasRef.current;
     if (canvas) paintStrokes(canvas, []);
   };
+
+  const toolButton = (active) =>
+    `flex h-8 w-8 items-center justify-center rounded-xl transition ${
+      active
+        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
+        : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+    }`;
 
   return (
     <>
@@ -349,106 +414,149 @@ const DrawingBoard = ({ storageKey, onActivate }) => {
         }`}
       />
 
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2 print:hidden">
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-1.5 print:hidden sm:bottom-6 sm:right-6">
         {mode && (
-          <div className="flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1.5 rounded-2xl border border-slate-300 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-            <span className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Pen
-            </span>
-            {DRAW_COLORS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                title={`${option.label} pen`}
-                aria-label={`${option.label} pen`}
-                onClick={() => {
-                  setColor(option.value);
-                  setTool("pen");
-                }}
-                className={`h-7 w-7 rounded-full border border-black/20 transition-transform hover:scale-110 ${
-                  tool === "pen" && color === option.value
-                    ? "ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-slate-900"
-                    : ""
-                }`}
-                style={{ backgroundColor: option.value }}
-              />
-            ))}
+          <div
+            role="toolbar"
+            aria-label="Drawing tools"
+            className="flex max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_18px_45px_-18px_rgba(15,23,42,0.45)] backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-center justify-center gap-1">
+              {DRAW_COLORS.map((option) => {
+                const selected = tool === "pen" && color === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    title={`${option.label} pen`}
+                    aria-label={`${option.label} pen`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setColor(option.value);
+                      setTool("pen");
+                    }}
+                    style={{ backgroundColor: option.value }}
+                    className={`relative flex h-6 w-6 items-center justify-center rounded-full transition ${
+                      option.value === "#ffffff"
+                        ? "border border-slate-300"
+                        : "border border-black/10"
+                    } ${
+                      selected
+                        ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900"
+                        : "hover:scale-110"
+                    }`}
+                  >
+                    {selected && (
+                      <CheckIcon
+                        className={`h-3 w-3 ${
+                          isLightColor(option.value)
+                            ? "text-slate-900"
+                            : "text-white"
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-            <span className="mx-0.5 h-6 w-px bg-slate-300 dark:bg-slate-700" />
-            {WIDTHS.map((option) => (
+            <span className="hidden h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-700 sm:block" />
+
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5 dark:bg-slate-800">
+                {WIDTHS.map((option) => {
+                  const selected = tool === "pen" && width === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      title={`${option.label} stroke`}
+                      aria-label={`${option.label} stroke`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setWidth(option.value);
+                        setTool("pen");
+                      }}
+                      className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                        selected
+                          ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                          : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      }`}
+                    >
+                      <span
+                        className="rounded-full bg-current"
+                        style={{
+                          width: option.value + 2,
+                          height: option.value + 2,
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
+
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  title="Eraser"
+                  aria-label="Eraser"
+                  aria-pressed={tool === "eraser"}
+                  onClick={() => setTool("eraser")}
+                  className={toolButton(tool === "eraser")}
+                >
+                  <EraserIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Undo last stroke"
+                  aria-label="Undo last stroke"
+                  onClick={undo}
+                  disabled={strokes.length === 0}
+                  className={toolButton(false)}
+                >
+                  <UndoIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Clear page drawing"
+                  aria-label="Clear page drawing"
+                  onClick={clear}
+                  disabled={strokes.length === 0}
+                  className={`${toolButton(false)} disabled:opacity-35`}
+                >
+                  <TrashIcon className="h-4 w-4" />
+                </button>
+              </div>
+
               <button
-                key={option.value}
                 type="button"
-                title={`${option.label} stroke`}
-                aria-label={`${option.label} stroke`}
-                onClick={() => {
-                  setWidth(option.value);
-                  setTool("pen");
-                }}
-                className={`flex h-7 w-7 items-center justify-center rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 ${
-                  width === option.value && tool === "pen"
-                    ? "ring-2 ring-emerald-500"
-                    : ""
-                }`}
+                onClick={toggleMode}
+                className="ml-0.5 flex h-8 items-center gap-1 rounded-xl bg-emerald-600 px-2.5 text-xs font-bold text-white shadow-sm shadow-emerald-600/30 transition hover:bg-emerald-500"
               >
-                <span
-                  className="rounded-full bg-current"
-                  style={{ width: option.value + 2, height: option.value + 2 }}
-                />
+                <CheckIcon className="h-3.5 w-3.5" />
+                Done
               </button>
-            ))}
-
-            <span className="mx-0.5 h-6 w-px bg-slate-300 dark:bg-slate-700" />
-            <button
-              type="button"
-              title="Eraser"
-              aria-label="Eraser"
-              onClick={() => setTool("eraser")}
-              className={`rounded-full px-2.5 py-1 text-sm font-semibold ${
-                tool === "eraser"
-                  ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
-            >
-              Erase
-            </button>
-            <button
-              type="button"
-              title="Undo last stroke"
-              aria-label="Undo last stroke"
-              onClick={undo}
-              disabled={strokes.length === 0}
-              className="rounded-full px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              Undo
-            </button>
-            <button
-              type="button"
-              title="Clear all drawings"
-              aria-label="Clear all drawings"
-              onClick={clear}
-              disabled={strokes.length === 0}
-              className="rounded-full px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              Clear
-            </button>
+            </div>
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={toggleMode}
-          className={`rounded-full px-4 py-2 text-sm font-bold text-white shadow-lg transition ${
-            mode
-              ? "bg-rose-600 hover:bg-rose-500"
-              : "bg-emerald-600 hover:bg-emerald-500"
-          }`}
-        >
-          {mode ? "Done drawing" : "✏️ Draw"}
-        </button>
+        {!mode && (
+          <button
+            type="button"
+            onClick={toggleMode}
+            title="Draw on this page"
+            aria-label="Start drawing"
+            className="group flex h-12 items-center gap-2 rounded-full bg-emerald-600 pl-4 pr-5 text-sm font-bold text-white shadow-lg shadow-emerald-600/30 ring-1 ring-emerald-700/20 transition hover:-translate-y-0.5 hover:bg-emerald-500 hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+          >
+            <PenIcon className="h-4 w-4 transition-transform group-hover:-rotate-6" />
+            Draw
+          </button>
+        )}
 
         {(mode || strokes.length > 0) && (
-          <span className="rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-slate-500 shadow dark:bg-slate-900/95 dark:text-slate-400">
+          <span className="max-w-[75vw] truncate rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200/80 dark:bg-slate-900/90 dark:text-slate-400 dark:ring-slate-700/80">
             {annotationStatusLabel(syncStatus, canSync())}
           </span>
         )}
