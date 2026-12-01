@@ -223,7 +223,7 @@ const TrackDocs = ({ groups = [] }) => {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 pt-9 lg:pt-0">
         <ArticleView data={selected} />
       </div>
     </div>
