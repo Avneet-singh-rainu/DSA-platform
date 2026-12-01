@@ -191,7 +191,7 @@ const TrackDocs = ({ groups = [] }) => {
           type="button"
           onClick={() => setMobileOpen(true)}
           aria-label="Open topics"
-          className="fixed left-3 top-[4.5rem] z-30 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
+          className="flex w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
         >
           ☰ Topics
         </button>
@@ -206,8 +206,8 @@ const TrackDocs = ({ groups = [] }) => {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm -translate-x-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:flex lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
-          mobileOpen ? "translate-x-0" : ""
+        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:flex lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {sidebar}
@@ -223,7 +223,7 @@ const TrackDocs = ({ groups = [] }) => {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 pt-9 lg:pt-0">
+      <div className="min-w-0 flex-1">
         <ArticleView data={selected} />
       </div>
     </div>

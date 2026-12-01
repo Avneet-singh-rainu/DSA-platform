@@ -158,7 +158,7 @@ const TrackTopics = () => {
 
   return (
     <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen py-4">
-      <div className={`w-full px-4 ${allArticles ? "" : "mx-auto max-w-3xl"}`}>
+      <div className={`w-full px-3 sm:px-4 ${allArticles ? "" : "mx-auto max-w-3xl"}`}>
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Link
             to="/topics"

@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Reading-optimized serif for long-form article bodies. Systems without the
+   webfont fall back to Georgia/Cambria so the text stays readable offline. */
+.font-reading {
+  font-family: "Source Serif 4", "Source Serif Pro", Georgia, Cambria,
+    "Times New Roman", serif;
+  font-optical-sizing: auto;
+  font-variant-ligatures: common-ligatures;
+  letter-spacing: 0.003em;
+}
+
 /* Multi-color article highlights (CSS Custom Highlight API). */
 ::highlight(hl-yellow) {
   background-color: #fde68a;

@@ -192,29 +192,29 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       <div
         ref={contentRef}
         onMouseUp={showPalette}
-        className={`markdown-body break-words [overflow-wrap:anywhere] leading-7 text-slate-700 dark:text-slate-300 ${className}`}
+        className={`markdown-body font-reading break-words [overflow-wrap:anywhere] leading-[1.75] text-slate-700 dark:text-slate-300 ${className}`}
       >
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           urlTransform={(url) => url}
           components={{
             h1: ({ children }) => (
-              <h1 className="mt-8 mb-3 text-3xl font-bold text-slate-900 dark:text-white">
+              <h1 className="mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white">
                 {children}
               </h1>
             ),
             h2: ({ children }) => (
-              <h2 className="mt-7 mb-3 text-2xl font-bold text-slate-900 dark:text-white">
+              <h2 className="mt-7 mb-3 font-sans text-2xl font-bold text-slate-900 dark:text-white">
                 {children}
               </h2>
             ),
             h3: ({ children }) => (
-              <h3 className="mt-6 mb-2 text-xl font-semibold text-slate-900 dark:text-white">
+              <h3 className="mt-6 mb-2 font-sans text-xl font-semibold text-slate-900 dark:text-white">
                 {children}
               </h3>
             ),
             h4: ({ children }) => (
-              <h4 className="mt-5 mb-2 text-lg font-semibold text-slate-900 dark:text-white">
+              <h4 className="mt-5 mb-2 font-sans text-lg font-semibold text-slate-900 dark:text-white">
                 {children}
               </h4>
             ),
