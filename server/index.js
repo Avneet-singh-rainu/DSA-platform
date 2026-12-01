@@ -5,6 +5,7 @@ const prisma = require("./utils/prisma");
 const topicRoutes = require("./routes/topicRoutes");
 const userRoutes = require("./routes/userRoutes");
 const visitRoutes = require("./routes/visitRoutes");
+const annotationRoutes = require("./routes/annotationRoutes");
 
 const app = express();
 
@@ -49,6 +50,7 @@ app.get("/health", async (req, res) => {
 app.use("/api/topics", topicRoutes);
 app.use("/user", userRoutes);
 app.use("/api/visits", visitRoutes);
+app.use("/api/annotations", annotationRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "EATCODE API running (Postgres/Neon + Prisma)" });

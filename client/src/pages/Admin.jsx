@@ -1,8 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import api from "../utils/authApi";
 import { API_BASE } from "../utils/apiBase";
+
+const INK_COLORS = [
+  { key: "red", value: "#b91c1c" },
+  { key: "blue", value: "#1d4ed8" },
+  { key: "green", value: "#15803d" },
+  { key: "orange", value: "#c2410c" },
+  { key: "emerald", value: "#047857" },
+];
+
+const MARK_COLORS = [
+  { key: "yellow", swatch: "#fde68a" },
+  { key: "green", swatch: "#bbf7d0" },
+  { key: "blue", swatch: "#bfdbfe" },
+  { key: "pink", swatch: "#fbcfe8" },
+  { key: "orange", swatch: "#fed7aa" },
+];
 
 const EMPTY = {
   track: "DSA",
@@ -46,6 +62,24 @@ const Admin = () => {
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(0); // pending image reads
   const [error, setError] = useState("");
+  const contentRef = useRef(null);
+
+  // Wrap the current textarea selection with authoring markup (or insert a
+  // placeholder when nothing is selected), keeping the selection editable.
+  const wrapSelection = (before, after, placeholder) => {
+    const el = contentRef.current;
+    const value = editing?.content || "";
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const selected = value.slice(start, end) || placeholder;
+    const next = `${value.slice(0, start)}${before}${selected}${after}${value.slice(end)}`;
+    setEditing((prev) => ({ ...prev, content: next }));
+    window.requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  };
 
   const load = async () => {
     setLoading(true);
@@ -306,9 +340,69 @@ const Admin = () => {
             />
           </label>
           {editing.kind === "article" && (
-            <label className={labelCls}>
-              Content (markdown)
+            <div className="block text-xs font-semibold mb-1">
+              <span>Content (markdown)</span>
+              <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900/70">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Highlight
+                  </span>
+                  {MARK_COLORS.map((color) => (
+                    <button
+                      key={color.key}
+                      type="button"
+                      title={`Highlight selection · ${color.key}`}
+                      aria-label={`Highlight selection in ${color.key}`}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() =>
+                        wrapSelection(
+                          `==${color.key}:`,
+                          "==",
+                          "highlighted text"
+                        )
+                      }
+                      className="h-6 w-6 rounded-full border border-black/10 transition hover:scale-110"
+                      style={{ backgroundColor: color.swatch }}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    title="Yellow highlight (short form)"
+                    aria-label="Insert yellow highlight"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => wrapSelection("==", "==", "highlighted text")}
+                    className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 hover:bg-white dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    ==
+                  </button>
+                </div>
+
+                <span className="hidden h-5 w-px bg-slate-300 dark:bg-slate-700 sm:block" />
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Ink
+                  </span>
+                  {INK_COLORS.map((color) => (
+                    <button
+                      key={color.key}
+                      type="button"
+                      title={`Colour selection ${color.key}`}
+                      aria-label={`Colour selection ${color.key}`}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() =>
+                        wrapSelection(`++${color.key}:`, "++", "coloured text")
+                      }
+                      className="flex h-6 min-w-6 items-center justify-center rounded-md border border-slate-300 px-1 text-sm font-bold leading-none hover:bg-white dark:border-slate-600 dark:hover:bg-slate-800"
+                      style={{ color: color.value }}
+                    >
+                      A
+                    </button>
+                  ))}
+                </div>
+              </div>
               <textarea
+                ref={contentRef}
                 value={editing.content}
                 onChange={(e) =>
                   setEditing({ ...editing, content: e.target.value })
@@ -317,7 +411,14 @@ const Admin = () => {
                 className={`${inputCls} font-mono`}
                 placeholder="# Heading&#10;&#10;Body text..."
               />
-            </label>
+              <p className="mt-1 text-[11px] font-normal leading-snug text-slate-500 dark:text-slate-400">
+                Select text and press a swatch. Markdown usage:{" "}
+                <code className="font-mono">==text==</code> yellow highlight,{" "}
+                <code className="font-mono">==green:text==</code> coloured
+                highlight, <code className="font-mono">++text++</code> coloured
+                ink.
+              </p>
+            </div>
           )}
           {editing.kind === "problem" && (
             <label className={labelCls}>

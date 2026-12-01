@@ -157,33 +157,35 @@ const TrackTopics = () => {
   };
 
   return (
-    <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen py-8">
-      <div className={`w-full px-4 ${allArticles ? "" : "mx-auto max-w-3xl"}`}>
-        <Link
-          to="/topics"
-          className="group mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-900/60 dark:hover:text-white"
-        >
-          <span className="text-base leading-none transition-transform group-hover:-translate-x-0.5">
-            ←
-          </span>
-          All tracks
-        </Link>
-        <h1 className="text-3xl font-bold text-center mb-2 capitalize mt-2">
-          {track}
-        </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-center mb-6">
-          {allArticles ? (
-            <>
-              {groups.length} topic{groups.length !== 1 ? "s" : ""} ·{" "}
-              {topics.length} guide{topics.length !== 1 ? "s" : ""}
-            </>
-          ) : (
-            <>
-              {topics.length} problem{topics.length !== 1 ? "s" : ""} across{" "}
-              {groups.length} topic{groups.length !== 1 ? "s" : ""}
-            </>
-          )}
-        </p>
+    <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen py-4">
+      <div className={`w-full px-3 sm:px-4 ${allArticles ? "" : "mx-auto max-w-3xl"}`}>
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Link
+            to="/topics"
+            className="group inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-900/60 dark:hover:text-white"
+          >
+            <span className="text-sm leading-none transition-transform group-hover:-translate-x-0.5">
+              ←
+            </span>
+            All tracks
+          </Link>
+          <h1 className="text-2xl font-bold capitalize leading-tight">
+            {track}
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {allArticles ? (
+              <>
+                {groups.length} topic{groups.length !== 1 ? "s" : ""} ·{" "}
+                {topics.length} guide{topics.length !== 1 ? "s" : ""}
+              </>
+            ) : (
+              <>
+                {topics.length} problem{topics.length !== 1 ? "s" : ""} across{" "}
+                {groups.length} topic{groups.length !== 1 ? "s" : ""}
+              </>
+            )}
+          </p>
+        </div>
         {!allArticles && (
           <div className="flex flex-col md:flex-row gap-2 mb-4">
             <input

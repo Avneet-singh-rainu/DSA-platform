@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import ReactPlayer from "react-player";
 import MarkdownContent from "./MarkdownContent";
+import DrawingBoard from "./DrawingBoard";
 
 // Long-form article view for kind === "article" (e.g. LangChain track).
 // Body comes from `content` (markdown); diagrams from `exampleImages`.
@@ -16,7 +17,7 @@ const ArticleView = ({ data }) => {
   );
   const trailing = images.filter((_, i) => !referenced.has(i));
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 lg:p-8 lg:overflow-y-auto lg:min-h-0">
+    <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 lg:p-8 lg:overflow-y-auto lg:min-h-0">
       <h1 className="break-words text-3xl font-bold text-slate-900 sm:text-4xl dark:text-white">
         {data.title}
       </h1>
@@ -35,7 +36,8 @@ const ArticleView = ({ data }) => {
         <MarkdownContent
           content={data.content}
           images={images}
-          className="mt-2 text-lg"
+          className="mt-2 text-[17px] sm:text-lg"
+          storageKey={data._id || data.id || data.title}
         />
       )}
 
@@ -91,6 +93,8 @@ const ArticleView = ({ data }) => {
           />
         </div>
       )}
+
+      <DrawingBoard storageKey={data._id || data.id || data.title} />
     </div>
   );
 };

@@ -307,7 +307,8 @@ function CodeEditor() {
                 <MarkdownContent
                   content={data.content}
                   images={data.exampleImages || []}
-                  className="text-base"
+                  className="text-[17px]"
+                  storageKey={data._id || data.id || data.title}
                 />
               </div>
             )}
