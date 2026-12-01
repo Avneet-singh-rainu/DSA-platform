@@ -308,6 +308,7 @@ function CodeEditor() {
                   content={data.content}
                   images={data.exampleImages || []}
                   className="text-base"
+                  storageKey={data._id || data.id || data.title}
                 />
               </div>
             )}

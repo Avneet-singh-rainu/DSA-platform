@@ -1,3 +1,29 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Multi-color article highlights (CSS Custom Highlight API). */
+::highlight(hl-yellow) {
+  background-color: #fde68a;
+  color: #1f2937;
+}
+
+::highlight(hl-green) {
+  background-color: #bbf7d0;
+  color: #052e16;
+}
+
+::highlight(hl-blue) {
+  background-color: #bfdbfe;
+  color: #0c1e3e;
+}
+
+::highlight(hl-pink) {
+  background-color: #fbcfe8;
+  color: #3b072a;
+}
+
+::highlight(hl-orange) {
+  background-color: #fed7aa;
+  color: #431407;
+}

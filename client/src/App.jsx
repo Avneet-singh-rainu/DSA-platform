@@ -14,6 +14,7 @@ import Signup from "./pages/Signup";
 import Login from "./pages/Login";
 import Admin from "./pages/Admin";
 import Stats from "./pages/Stats";
+import ScrollToTop from "./components/ScrollToTop";
 import useVisitBeacon from "./hooks/useVisitBeacon";
 
 const App = () => {
@@ -21,6 +22,7 @@ const App = () => {
   return (
     <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen min-w-full relative">
       <Navbar />
+      <ScrollToTop />
       <div className="container min-w-full p-4">
         <Suspense fallback={<div>...loading your content</div>}>
           <Routes>

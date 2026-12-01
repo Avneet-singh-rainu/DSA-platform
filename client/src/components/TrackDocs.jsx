@@ -64,6 +64,8 @@ const TrackDocs = ({ groups = [] }) => {
   const choose = (id) => {
     setSelectedId(id);
     setMobileOpen(false);
+    // Switching guides does not change the route, so reset the scroll here.
+    window.scrollTo(0, 0);
   };
 
   const startResize = (event) => {
@@ -91,14 +93,14 @@ const TrackDocs = ({ groups = [] }) => {
   }
 
   const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 border-b border-slate-200 p-3 dark:border-slate-800">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Guides
             </h2>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+            <p className="truncate text-sm text-slate-500 dark:text-slate-400">
               {all.length} article{all.length !== 1 ? "s" : ""}
             </p>
           </div>
@@ -116,11 +118,11 @@ const TrackDocs = ({ groups = [] }) => {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search guides..."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
         />
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-2" aria-label="Guide topics">
+      <nav className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Guide topics">
         {visibleGroups.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             No guides match “{query}”.
@@ -134,12 +136,12 @@ const TrackDocs = ({ groups = [] }) => {
                   type="button"
                   onClick={() => toggleGroup(group.name)}
                   aria-expanded={expanded}
-                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-bold uppercase tracking-wide text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm font-bold uppercase tracking-wide text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <span className="min-w-0 break-words">
                     {expanded ? "▾" : "▸"} {group.name}
                   </span>
-                  <span className="shrink-0 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                  <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                     {group.items.length}
                   </span>
                 </button>
@@ -154,7 +156,7 @@ const TrackDocs = ({ groups = [] }) => {
                           key={id}
                           type="button"
                           onClick={() => choose(id)}
-                          className={`w-full rounded-md px-2 py-2 text-left text-sm leading-snug break-words whitespace-normal ${
+                          className={`w-full rounded-md px-2 py-2 text-left text-base leading-snug break-words whitespace-normal ${
                             active
                               ? "bg-emerald-50 font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
                               : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -204,7 +206,7 @@ const TrackDocs = ({ groups = [] }) => {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm -translate-x-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm -translate-x-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:flex lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:border lg:shadow-none ${
           mobileOpen ? "translate-x-0" : ""
         }`}
       >
