@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import ArticleView from "./ArticleView";
+import useBookmarks from "../hooks/useBookmarks";
 
 // Docs layout for article tracks: organised, collapsible topic sidebar + article.
 // groups: [{ name, items: [{...article}] }]
@@ -7,6 +9,8 @@ const clampWidth = (width) =>
   Math.min(420, Math.max(200, Math.min(width, window.innerWidth * 0.4)));
 
 const TrackDocs = ({ groups = [] }) => {
+  const navigate = useNavigate();
+  const { isBookmarked, toggle } = useBookmarks();
   const sortedGroups = useMemo(
     () => [...groups].sort((a, b) => a.name.localeCompare(b.name)),
     [groups]
@@ -85,6 +89,12 @@ const TrackDocs = ({ groups = [] }) => {
     setMobileOpen(false);
     // Switching guides does not change the route, so reset the scroll here.
     window.scrollTo(0, 0);
+  };
+
+  const toggleArticleBookmark = async (id) => {
+    const result = await toggle(id);
+    if (result?.needsLogin) navigate("/login");
+    return result;
   };
 
   const startResize = (event) => {
@@ -179,24 +189,47 @@ const TrackDocs = ({ groups = [] }) => {
                     {group.items.map((item, index) => {
                       const id = item._id || item.id;
                       const active = (selected._id || selected.id) === id;
+                      const saved = isBookmarked(id);
                       return (
-                        <button
+                        <div
                           key={id}
-                          type="button"
-                          onClick={() => choose(id)}
-                          className={`w-full rounded-md px-2 py-2 text-left text-base leading-snug break-words whitespace-normal ${
+                          className={`flex items-stretch rounded-md ${
                             active
-                              ? "bg-emerald-50 font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
-                              : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                              ? "bg-emerald-50 dark:bg-emerald-950/60"
+                              : "hover:bg-slate-100 dark:hover:bg-slate-800"
                           }`}
                         >
-                          {group.items.length > 1 && (
-                            <span className="mr-1.5 text-slate-400 dark:text-slate-500">
-                              {index + 1}.
-                            </span>
-                          )}
-                          {item.title}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => choose(id)}
+                            className={`min-w-0 flex-1 rounded-md px-2 py-2 text-left text-base leading-snug break-words whitespace-normal ${
+                              active
+                                ? "font-semibold text-emerald-900 dark:text-emerald-200"
+                                : "text-slate-700 dark:text-slate-300"
+                            }`}
+                          >
+                            {group.items.length > 1 && (
+                              <span className="mr-1.5 text-slate-400 dark:text-slate-500">
+                                {index + 1}.
+                              </span>
+                            )}
+                            {item.title}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleArticleBookmark(id)}
+                            title={saved ? "Remove bookmark" : "Bookmark this guide"}
+                            aria-label={saved ? "Remove bookmark" : "Bookmark this guide"}
+                            aria-pressed={saved}
+                            className={`shrink-0 self-center rounded-md px-1.5 py-1 text-base leading-none transition ${
+                              saved
+                                ? "text-amber-500 hover:text-amber-600"
+                                : "text-slate-300 hover:text-amber-500 dark:text-slate-600 dark:hover:text-amber-400"
+                            }`}
+                          >
+                            {saved ? "★" : "☆"}
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -263,7 +296,11 @@ const TrackDocs = ({ groups = [] }) => {
             ☰ Topics
           </button>
         )}
-        <ArticleView data={selected} />
+        <ArticleView
+          data={selected}
+          bookmarked={isBookmarked(selected._id || selected.id)}
+          onToggleBookmark={toggleArticleBookmark}
+        />
       </div>
     </div>
   );

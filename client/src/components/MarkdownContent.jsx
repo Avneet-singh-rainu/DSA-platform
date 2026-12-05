@@ -10,9 +10,12 @@ export const HIGHLIGHT_COLORS = [
   { key: "blue", label: "Blue", swatch: "#bfdbfe" },
   { key: "pink", label: "Pink", swatch: "#fbcfe8" },
   { key: "orange", label: "Orange", swatch: "#fed7aa" },
+  { key: "purple", label: "Purple", swatch: "#ddd6fe" },
+  { key: "teal", label: "Teal", swatch: "#99f6e4" },
+  { key: "red", label: "Red", swatch: "#fecaca" },
 ];
 
-const POPOVER_WIDTH = 236;
+const POPOVER_WIDTH = 304;
 const highlightName = (color) => `hl-${color}`;
 
 const supportsHighlights = () =>
@@ -356,9 +359,9 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
           aria-label="Highlight selected text"
           onMouseDown={(event) => event.preventDefault()}
           style={{ top: popover.top, left: popover.left, width: POPOVER_WIDTH }}
-          className="fixed z-[60] flex items-center justify-between gap-1.5 rounded-full border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="fixed z-[60] flex items-center justify-between gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             {HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.key}

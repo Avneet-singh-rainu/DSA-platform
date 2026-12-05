@@ -7,6 +7,8 @@ import { API_BASE } from "./apiBase";
 const PREFIX = {
   drawing: "eatcode-drawings:",
   highlight: "eatcode-highlights:",
+  notes: "eatcode-notes:",
+  progress: "eatcode-progress:",
 };
 
 export const annotationKey = (kind, topicId) =>

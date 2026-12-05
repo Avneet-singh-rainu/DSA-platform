@@ -395,7 +395,7 @@ const UserDashboard = () => {
           <h3 className="font-semibold mb-3">Saved for later</h3>
           {saved.length === 0 ? (
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              No bookmarks — tap Save on any problem to park it here.
+              No bookmarks — tap ☆ on any guide or problem to park it here.
             </p>
           ) : (
             <ul className="divide-y divide-slate-200 dark:divide-slate-700">

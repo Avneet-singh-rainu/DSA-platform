@@ -4,7 +4,7 @@ const { authMiddleware } = require("../utils/auth");
 
 const router = express.Router();
 
-const KINDS = new Set(["drawing", "highlight"]);
+const KINDS = new Set(["drawing", "highlight", "notes", "progress"]);
 // Keep one annotation small enough to stay a fast single-row upsert, and cap
 // the total per account so a single user cannot exhaust project storage.
 const MAX_BYTES = 300 * 1024;
