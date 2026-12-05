@@ -5,7 +5,8 @@
 //   ++text++            emerald ink
 //   ++red:text++        coloured text
 //
-// Colours: yellow, green, blue, pink, orange, red, emerald.
+// Colours: yellow, green, blue, pink, orange, red, emerald, purple, teal,
+// indigo, lime, rose.
 // The plugin rewrites matching text nodes into <mark>/<span> elements, so the
 // markup is rendered from the article content itself (not per-reader notes)
 // and stays plain markdown in the database and admin editor.
@@ -17,6 +18,11 @@ const COLORS = new Set([
   "orange",
   "red",
   "emerald",
+  "purple",
+  "teal",
+  "indigo",
+  "lime",
+  "rose",
 ]);
 
 const TOKEN = /(==|\+\+)(?:([a-zA-Z]+):)?([\s\S]+?)\1/g;

@@ -10,6 +10,11 @@ const INK_COLORS = [
   { key: "green", value: "#15803d" },
   { key: "orange", value: "#c2410c" },
   { key: "emerald", value: "#047857" },
+  { key: "purple", value: "#6d28d9" },
+  { key: "teal", value: "#0f766e" },
+  { key: "indigo", value: "#4338ca" },
+  { key: "pink", value: "#be185d" },
+  { key: "rose", value: "#be123c" },
 ];
 
 const MARK_COLORS = [
@@ -18,6 +23,13 @@ const MARK_COLORS = [
   { key: "blue", swatch: "#bfdbfe" },
   { key: "pink", swatch: "#fbcfe8" },
   { key: "orange", swatch: "#fed7aa" },
+  { key: "red", swatch: "#fecaca" },
+  { key: "emerald", swatch: "#a7f3d0" },
+  { key: "purple", swatch: "#ddd6fe" },
+  { key: "teal", swatch: "#99f6e4" },
+  { key: "indigo", swatch: "#c7d2fe" },
+  { key: "lime", swatch: "#d9f99d" },
+  { key: "rose", swatch: "#fecdd3" },
 ];
 
 const EMPTY = {
@@ -343,8 +355,8 @@ const Admin = () => {
             <div className="block text-xs font-semibold mb-1">
               <span>Content (markdown)</span>
               <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900/70">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Highlight
                   </span>
                   {MARK_COLORS.map((color) => (
@@ -379,8 +391,8 @@ const Admin = () => {
 
                 <span className="hidden h-5 w-px bg-slate-300 dark:bg-slate-700 sm:block" />
 
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Ink
                   </span>
                   {INK_COLORS.map((color) => (

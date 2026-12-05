@@ -9,6 +9,10 @@ const DRAW_COLORS = [
   { label: "Blue", value: "#2563eb" },
   { label: "Green", value: "#16a34a" },
   { label: "Orange", value: "#ea580c" },
+  { label: "Purple", value: "#7c3aed" },
+  { label: "Pink", value: "#db2777" },
+  { label: "Teal", value: "#0d9488" },
+  { label: "Amber", value: "#d97706" },
 ];
 
 const WIDTHS = [
@@ -421,7 +425,7 @@ const DrawingBoard = ({ storageKey, onActivate }) => {
             aria-label="Drawing tools"
             className="flex max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_18px_45px_-18px_rgba(15,23,42,0.45)] backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 sm:flex-row sm:items-center"
           >
-            <div className="flex items-center justify-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1">
               {DRAW_COLORS.map((option) => {
                 const selected = tool === "pen" && color === option.value;
                 return (
