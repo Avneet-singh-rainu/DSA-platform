@@ -12,6 +12,15 @@
   letter-spacing: 0.003em;
 }
 
+/* iOS-style system UI font for reader notes (SF Pro on Apple devices,
+   system-ui elsewhere). */
+.font-ios {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* Multi-color article highlights (CSS Custom Highlight API). */
 ::highlight(hl-yellow) {
   background-color: #fde68a;
@@ -51,6 +60,13 @@
 ::highlight(hl-red) {
   background-color: #fecaca;
   color: #450a0a;
+}
+
+/* Ranges that carry a reader note from earlier builds get a dotted underline. */
+::highlight(hl-noted) {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
 }
 
 /* Author-marked text: ==text== / ==green:text== and ++text++ / ++red:text++ */

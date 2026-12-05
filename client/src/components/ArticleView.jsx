@@ -1,12 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReactPlayer from "react-player";
 import MarkdownContent from "./MarkdownContent";
 import DrawingBoard from "./DrawingBoard";
-import ArticleNotes from "./ArticleNotes";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import useBookmarks from "../hooks/useBookmarks";
-import { caretRectAt, offsetFromRange, textLength, textOffsetAt } from "../utils/textPosition";
+import { caretRectAt, textLength, textOffsetAt } from "../utils/textPosition";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -17,16 +16,24 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
   const navigate = useNavigate();
   const [showVideo, setShowVideo] = useState(true);
-  const [notesOpen, setNotesOpen] = useState(false);
   const [markerTop, setMarkerTop] = useState(null);
+  const [markerOffscreen, setMarkerOffscreen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const cardRef = useRef(null);
+  const draggingRef = useRef(false);
+  const dragOffsetRef = useRef(null);
+  // Set briefly after a programmatic jump so the smooth scroll does not count
+  // as reading and push the mark forward.
+  const suppressTrackRef = useRef(0);
 
   const key = String(data?._id || data?.id || data?.title || "");
 
-  // Notes and the "read up to here" mark are per-reader annotations, so they
-  // follow the same local-first + account-sync path as highlights/drawings.
-  const [notes, setNotes, notesStatus] = useSyncedAnnotation("notes", key, []);
+  // Reading position is per-reader and follows the same local-first +
+  // account-sync path as highlights/drawings. The offset is a character index
+  // into the rendered markdown, so it survives reflows and font changes.
   const [progress, setProgress] = useSyncedAnnotation("progress", key, null);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
 
   // TrackDocs owns the bookmark set so the sidebar star and the article star
   // stay in step; direct article pages fall back to their own copy.
@@ -35,49 +42,118 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     ? Boolean(bookmarked)
     : ownBookmarks.isBookmarked(key);
 
-  const noteCount = Array.isArray(notes) ? notes.length : 0;
   const hasProgress = Number.isFinite(progress?.offset);
   const percent = hasProgress ? clamp(Math.round(progress.percent || 0), 0, 100) : 0;
 
-  const images = (data.exampleImages || []).filter(Boolean);
-  const referenced = new Set(
-    [...(data.content || "").matchAll(/!\[.*?\]\(image:(\d+)\)/g)].map((m) =>
-      Number(m[1])
-    )
+  const images = useMemo(
+    () => (data.exampleImages || []).filter(Boolean),
+    [data.exampleImages]
   );
-  const trailing = images.filter((_, i) => !referenced.has(i));
+  const referenced = useMemo(
+    () =>
+      new Set(
+        [...(data.content || "").matchAll(/!\[.*?\]\(image:(\d+)\)/g)].map((m) =>
+          Number(m[1])
+        )
+      ),
+    [data.content]
+  );
+  const trailing = useMemo(
+    () => images.filter((_, i) => !referenced.has(i)),
+    [images, referenced]
+  );
 
-  const getRoot = () => cardRef.current?.querySelector(".markdown-body") || null;
+  const getRoot = () =>
+    cardRef.current?.querySelector(".markdown-body") || null;
+
+  const markerTopFor = useCallback((offset) => {
+    const card = cardRef.current;
+    const root = card?.querySelector(".markdown-body");
+    if (!card || !root) return null;
+    const rect = caretRectAt(root, offset);
+    if (!rect) return null;
+    const cardRect = card.getBoundingClientRect();
+    return Math.max(
+      0,
+      rect.top - cardRect.top - card.clientTop + card.scrollTop
+    );
+  }, []);
+
+  const persistProgress = useCallback(
+    (offset, { force = false } = {}) => {
+      const root = getRoot();
+      if (!root || !Number.isFinite(offset)) return;
+      const total = textLength(root);
+      if (total <= 0) return;
+
+      const next = clamp(offset, 0, total);
+      const previous = progressRef.current;
+      const previousOffset = Number.isFinite(previous?.offset)
+        ? previous.offset
+        : -1;
+
+      // Auto-tracking only moves forward; dragging can move either way.
+      if (!force && next <= previousOffset + 32) return;
+
+      setProgress({
+        offset: next,
+        percent: clamp(Math.round((next / total) * 100), 0, 100),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [setProgress]
+  );
+
+  // As the reader scrolls, keep the mark at the furthest line they have
+  // reached. No button press needed to move it forward.
+  const autoTrackProgress = useCallback(() => {
+    if (draggingRef.current) return;
+    const root = getRoot();
+    if (!root) return;
+
+    const rootRect = root.getBoundingClientRect();
+    const y = Math.min(rootRect.bottom - 2, window.innerHeight - 64);
+    if (y <= rootRect.top + 12) return;
+
+    const offset = textOffsetAt(
+      root,
+      rootRect.left + rootRect.width / 2,
+      y
+    );
+    if (offset != null) persistProgress(offset);
+  }, [persistProgress]);
 
   useEffect(() => {
-    setNotesOpen(false);
+    let timer = 0;
+    const startY = window.scrollY;
+    const onScroll = () => {
+      if (draggingRef.current || Date.now() < suppressTrackRef.current) return;
+      // Ignore the scroll reset that happens when another guide is selected.
+      if (Math.abs(window.scrollY - startY) < 48) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(autoTrackProgress, 650);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [autoTrackProgress, key]);
+
+  useEffect(() => {
     setMarkerTop(null);
+    setMarkerOffscreen(false);
   }, [key]);
 
-  // Place the "read up to here" line at the stored character, then keep it
-  // aligned through resizes, font swaps, image loads, and sidebar reflow.
+  // Place the line at the stored character, then keep it aligned through
+  // resizes, font swaps, image loads, and sidebar reflow.
   useEffect(() => {
     if (!hasProgress) {
       setMarkerTop(null);
       return undefined;
     }
 
-    const place = () => {
-      const card = cardRef.current;
-      const root = card?.querySelector(".markdown-body");
-      if (!card || !root) {
-        setMarkerTop(null);
-        return;
-      }
-      const rect = caretRectAt(root, progress.offset);
-      if (!rect) {
-        setMarkerTop(null);
-        return;
-      }
-      const cardRect = card.getBoundingClientRect();
-      const top = rect.top - cardRect.top - card.clientTop + card.scrollTop;
-      setMarkerTop(top > 0 ? top : 0);
-    };
+    const place = () => setMarkerTop(markerTopFor(progress.offset));
 
     const frame = window.requestAnimationFrame(place);
     const timer = window.setTimeout(place, 300);
@@ -99,54 +175,69 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       window.removeEventListener("resize", place);
       observer?.disconnect();
     };
+  }, [hasProgress, progress?.offset, key, data?.content, markerTopFor]);
+
+  // A small Resume chip only shows when the mark is outside the viewport, so
+  // the reading surface itself stays quiet.
+  useEffect(() => {
+    if (!hasProgress) {
+      setMarkerOffscreen(false);
+      return undefined;
+    }
+    const check = () => {
+      const rect = caretRectAt(getRoot(), progress.offset);
+      if (!rect) {
+        setMarkerOffscreen(false);
+        return;
+      }
+      setMarkerOffscreen(
+        rect.bottom < 72 || rect.top > window.innerHeight - 16
+      );
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
   }, [hasProgress, progress?.offset, key, data?.content]);
 
-  const markHere = () => {
+  // Drag the dashed line to correct the mark without scrolling to the top.
+  const startMarkDrag = (event) => {
+    if (!hasProgress) return;
+    event.preventDefault();
     const root = getRoot();
     if (!root) return;
 
-    let offset = null;
-    const selection = window.getSelection();
-    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
-      offset = offsetFromRange(root, selection.getRangeAt(0));
-    }
+    draggingRef.current = true;
+    setDragging(true);
+    dragOffsetRef.current = progressRef.current?.offset ?? null;
 
-    if (offset == null) {
-      const rootRect = root.getBoundingClientRect();
-      const cardRect = cardRef.current?.getBoundingClientRect();
-      const top = clamp(
-        Math.max(0, cardRect?.top ?? 0) + 56,
-        rootRect.top + 4,
-        Math.max(rootRect.top + 4, rootRect.bottom - 4)
-      );
-      const left = rootRect.left + Math.min(48, Math.max(12, rootRect.width / 2));
-      offset = textOffsetAt(root, left, top);
-    }
+    const move = (moveEvent) => {
+      const offset = textOffsetAt(root, moveEvent.clientX, moveEvent.clientY);
+      if (offset == null) return;
+      dragOffsetRef.current = offset;
+      const top = markerTopFor(offset);
+      if (top != null) setMarkerTop(top);
+    };
 
-    const total = textLength(root);
-    if (offset == null && total > 0) {
-      // Last resort: estimate from how far the article is scrolled.
-      const card = cardRef.current;
-      const scrollable = card && card.scrollHeight > card.clientHeight + 8;
-      let fraction = 0;
-      if (scrollable) {
-        fraction = card.scrollTop / Math.max(1, card.scrollHeight - card.clientHeight);
-      } else {
-        const rootRect = root.getBoundingClientRect();
-        fraction = (window.innerHeight * 0.35 - rootRect.top) / Math.max(1, rootRect.height);
-      }
-      offset = Math.round(total * clamp(fraction, 0, 1));
-    }
+    const finish = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      draggingRef.current = false;
+      setDragging(false);
 
-    if (offset == null) return;
+      const offset = dragOffsetRef.current;
+      dragOffsetRef.current = null;
+      if (offset != null) persistProgress(offset, { force: true });
+    };
 
-    const pct = total > 0 ? clamp(Math.round((offset / total) * 100), 0, 100) : 0;
-    setProgress({
-      offset: clamp(offset, 0, total),
-      percent: pct,
-      updatedAt: new Date().toISOString(),
-    });
-    window.getSelection()?.removeAllRanges();
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    move(event);
   };
 
   const scrollToProgress = () => {
@@ -155,6 +246,9 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     if (!card || !root || !hasProgress) return;
     const rect = caretRectAt(root, progress.offset);
     if (!rect) return;
+
+    // Jumping to the mark is navigation, not new reading.
+    suppressTrackRef.current = Date.now() + 1600;
 
     if (card.scrollHeight > card.clientHeight + 8) {
       const cardRect = card.getBoundingClientRect();
@@ -177,81 +271,43 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     if (result?.needsLogin) navigate("/login");
   };
 
-  const actionBtn =
-    "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400";
-
   return (
     <div
       ref={cardRef}
       className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 lg:p-8 lg:overflow-y-auto lg:min-h-0"
     >
-      <div className="sticky top-14 z-20 -mx-4 -mt-4 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 sm:-mx-6 sm:-mt-6 sm:px-6 lg:-mx-8 lg:-mt-8 lg:px-8">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          Reading
-        </span>
-        {hasProgress && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {percent}%
-          </span>
-        )}
-
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={toggleBookmark}
-            title={isSaved ? "Remove bookmark" : "Bookmark this article"}
-            aria-pressed={isSaved}
-            className={`${actionBtn} ${
-              isSaved
-                ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                : "border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            }`}
-          >
-            <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
-            {isSaved ? "Saved" : "Save"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setNotesOpen(true)}
-            title="Open my notes for this article"
-            className={`${actionBtn} border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800`}
-          >
-            <span aria-hidden="true">✎</span>
-            Notes
-            <span className="rounded-full bg-slate-200 px-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">
-              {noteCount}
-            </span>
-          </button>
-
-          {hasProgress && (
-            <button
-              type="button"
-              onClick={scrollToProgress}
-              title="Jump back to where you stopped reading"
-              className={`${actionBtn} border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40`}
-            >
-              <span aria-hidden="true">↧</span>
-              Resume
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={markHere}
-            title="Mark the current reading position"
-            className={`${actionBtn} border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-500`}
-          >
-            <span aria-hidden="true">⚑</span>
-            {hasProgress ? "Update mark" : "Mark here"}
-          </button>
+      {hasProgress && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden rounded-t-lg bg-slate-100 print:hidden dark:bg-slate-800"
+        >
+          <div
+            className="h-full bg-emerald-500/80 transition-[width] duration-500"
+            style={{ width: `${percent}%` }}
+          />
         </div>
+      )}
+
+      <div className="mb-1 flex items-start justify-between gap-3">
+        <h1 className="break-words text-3xl font-bold text-slate-900 sm:text-4xl dark:text-white">
+          {data.title}
+        </h1>
+        <button
+          type="button"
+          onClick={toggleBookmark}
+          title={isSaved ? "Remove bookmark" : "Bookmark this article"}
+          aria-label={isSaved ? "Remove bookmark" : "Bookmark this article"}
+          aria-pressed={isSaved}
+          className={`mt-1 shrink-0 rounded-full p-2 text-xl leading-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            isSaved
+              ? "text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+              : "text-slate-300 hover:bg-slate-100 hover:text-amber-500 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-amber-400"
+          }`}
+        >
+          <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
+        </button>
       </div>
 
-      <h1 className="break-words text-3xl font-bold text-slate-900 sm:text-4xl dark:text-white">
-        {data.title}
-      </h1>
       {(data.tags || []).length > 0 && (
         <div className="text-sm text-slate-500 dark:text-slate-400 mt-2 mb-4">
           {(data.tags || []).join(" · ")}
@@ -260,6 +316,21 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       {data.desc && (
         <p className="mb-4 whitespace-normal break-words text-lg font-medium leading-relaxed text-slate-700 dark:text-slate-200">
           {data.desc}
+        </p>
+      )}
+
+      {data.content && (
+        <p className="font-ios mb-2 flex items-center gap-2 text-[13px] text-slate-400 dark:text-slate-500">
+          <span
+            aria-hidden="true"
+            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] bg-[#FFCC00] text-[10px] leading-none text-slate-900"
+          >
+            ✎
+          </span>
+          <span>
+            Right-click or long-press a paragraph to add a note. Notes support
+            Markdown.
+          </span>
         </p>
       )}
 
@@ -328,26 +399,44 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       {hasProgress && markerTop != null && (
         <div
           style={{ top: markerTop }}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-2 z-10 -translate-y-1/2 border-t-2 border-dashed border-emerald-500/80 sm:inset-x-4"
+          className="absolute inset-x-0 z-10 -translate-y-1/2 print:hidden"
         >
-          <span className="absolute -left-1 -top-[7px] h-3 w-3 rounded-full border-2 border-white bg-emerald-500 shadow dark:border-slate-900" />
-          <span className="absolute -top-3 right-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-            Read to here · {percent}%
-          </span>
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={`Reading mark at ${percent} percent. Drag to move it.`}
+            title="Drag up or down to move your reading mark"
+            onPointerDown={startMarkDrag}
+            className="group mx-1 flex cursor-row-resize touch-none select-none items-center sm:mx-2"
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500/90 ring-2 ring-white dark:ring-slate-900" />
+            <span className="h-0 flex-1 border-t border-dashed border-emerald-400/60 dark:border-emerald-500/40" />
+            <span
+              className={`ml-1.5 whitespace-nowrap rounded-full border border-emerald-200/70 bg-emerald-50/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 transition-opacity dark:border-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-300 ${
+                dragging
+                  ? "opacity-100"
+                  : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+              }`}
+            >
+              {dragging ? "Move mark" : "Read to here"} · {percent}%
+            </span>
+          </div>
         </div>
       )}
 
-      <DrawingBoard storageKey={key} />
+      {hasProgress && markerOffscreen && (
+        <button
+          type="button"
+          onClick={scrollToProgress}
+          title="Jump back to your reading mark"
+          className="fixed bottom-4 left-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white/95 px-3 py-2 text-xs font-semibold text-emerald-700 shadow-lg backdrop-blur transition hover:bg-emerald-50 dark:border-emerald-900 dark:bg-slate-900/95 dark:text-emerald-300 dark:hover:bg-emerald-950/60 print:hidden"
+        >
+          <span aria-hidden="true">↧</span>
+          Resume · {percent}%
+        </button>
+      )}
 
-      <ArticleNotes
-        open={notesOpen}
-        onClose={() => setNotesOpen(false)}
-        notes={notes}
-        setNotes={setNotes}
-        status={notesStatus}
-        title={data.title}
-      />
+      <DrawingBoard storageKey={key} />
     </div>
   );
 };
