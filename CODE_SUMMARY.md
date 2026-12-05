@@ -144,3 +144,11 @@ articles, HTML/TipTap articles, and reader notes):
 ### Files changed
 
 - `client/src/components/MarkdownContent.jsx`, `client/src/components/ArticleView.jsx`, `client/src/components/TrackDocs.jsx`, `client/src/index.css`, `client/index.html`, `client/package.json`, `client/package-lock.json`, `client/build/**`, `SUMMARY.md`, `CODE_SUMMARY.md`
+
+## 2026-12-05 — PR split after #11 merge
+
+- Cherry-picked `b00f990` (readability + sidebar) onto fresh branch from master (`7f7dd53`) as `6f9ee9a`, clean apply; opened as new PR. No content changes in the split.
+
+### Files changed
+
+- `SUMMARY.md`, `CODE_SUMMARY.md` — this entry appended (docs commit on the new branch)
