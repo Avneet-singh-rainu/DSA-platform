@@ -1,3 +1,7 @@
 # .gitignore
 node_modules/
 .env
+
+# Uploaded image files are runtime data, not source.
+uploads/*
+!.gitkeep

@@ -12,6 +12,7 @@ import remarkGfm from "remark-gfm";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import remarkColorText from "../utils/remarkColorText";
 import { annotationStatusLabel } from "../utils/annotations";
+import { isHtmlContent } from "../utils/contentFormat";
 import {
   createTextWalker,
   textOffsetAt,
@@ -549,6 +550,204 @@ const ARTICLE_BLOCKS = {
   ),
 };
 
+// ---------------------------------------------------------------------------
+// HTML articles (authored in the TipTap visual editor)
+// ---------------------------------------------------------------------------
+
+const HTML_BLOCK_CLS = {
+  p: "my-3 break-words whitespace-normal",
+  h1: "mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white",
+  h2: "mt-7 mb-3 font-sans text-2xl font-bold text-slate-900 dark:text-white",
+  h3: "mt-6 mb-2 font-sans text-xl font-semibold text-slate-900 dark:text-white",
+  h4: "mt-5 mb-2 font-sans text-lg font-semibold text-slate-900 dark:text-white",
+  ul: "my-3 list-disc space-y-1 pl-6",
+  ol: "my-3 list-decimal space-y-1 pl-6",
+  blockquote:
+    "my-4 border-l-4 border-emerald-500 bg-emerald-50/60 px-4 py-2 italic text-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
+  pre: "my-4 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-100 p-4 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100",
+};
+
+const HTML_TOP_BLOCKS = new Set([
+  "P", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "BLOCKQUOTE", "PRE",
+  "TABLE", "HR", "IMG",
+]);
+
+const resolveHtmlImg = (src, images) => {
+  const match = /^image:(\d+)$/.exec(src || "");
+  return match && images[Number(match[1])] ? images[Number(match[1])] : src;
+};
+
+function convertHtmlNode(node, images, inPre) {
+  if (node.nodeType === 3) return node.nodeValue;
+  if (node.nodeType !== 1) return null;
+  const tag = node.tagName;
+  const kids = (childInPre = inPre) =>
+    Array.from(node.childNodes).map((child, i) => {
+      const converted = convertHtmlNode(child, images, childInPre);
+      return converted == null ? null : (
+        <React.Fragment key={i}>{converted}</React.Fragment>
+      );
+    });
+
+  switch (tag) {
+    case "BR":
+      return <br />;
+    case "STRONG":
+    case "B":
+      return (
+        <strong className="font-semibold text-slate-900 dark:text-white">
+          {kids()}
+        </strong>
+      );
+    case "EM":
+    case "I":
+      return <em className="italic">{kids()}</em>;
+    case "U":
+      return <u>{kids()}</u>;
+    case "S":
+      return <s>{kids()}</s>;
+    case "CODE":
+      return inPre ? (
+        <code className="font-mono text-sm text-slate-900 dark:text-slate-100">
+          {kids()}
+        </code>
+      ) : (
+        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.95em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300">
+          {kids()}
+        </code>
+      );
+    case "A":
+      return (
+        <a
+          href={node.getAttribute("href") || undefined}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-emerald-700 underline decoration-emerald-300 underline-offset-2 hover:text-emerald-600 dark:text-emerald-400 dark:decoration-emerald-700"
+        >
+          {kids()}
+        </a>
+      );
+    case "SPAN":
+    case "MARK": {
+      const style = {};
+      if (node.style?.color) style.color = node.style.color;
+      if (node.style?.backgroundColor)
+        style.backgroundColor = node.style.backgroundColor;
+      const cls = node.getAttribute("class") || undefined;
+      const Tag = tag === "MARK" ? "mark" : "span";
+      return (
+        <Tag
+          className={cls}
+          style={Object.keys(style).length > 0 ? style : undefined}
+        >
+          {kids()}
+        </Tag>
+      );
+    }
+    case "IMG":
+      return (
+        <img
+          src={resolveHtmlImg(node.getAttribute("src"), images)}
+          alt={node.getAttribute("alt") || "diagram"}
+          loading="lazy"
+          className="my-4 w-full rounded-lg border border-slate-200 dark:border-slate-800"
+        />
+      );
+    case "HR":
+      return <hr className="my-6 border-slate-200 dark:border-slate-800" />;
+    case "H5":
+    case "H6":
+      return <h4 className={HTML_BLOCK_CLS.h4}>{kids()}</h4>;
+    case "H1":
+    case "H2":
+    case "H3":
+    case "H4":
+    case "P":
+    case "UL":
+    case "OL":
+      return React.createElement(
+        tag.toLowerCase(),
+        { className: HTML_BLOCK_CLS[tag.toLowerCase()] },
+        kids()
+      );
+    case "LI":
+      return (
+        <li className="break-words whitespace-normal pl-1">{kids()}</li>
+      );
+    case "BLOCKQUOTE":
+      return (
+        <blockquote className={HTML_BLOCK_CLS.blockquote}>{kids()}</blockquote>
+      );
+    case "PRE":
+      return <pre className={HTML_BLOCK_CLS.pre}>{kids(true)}</pre>;
+    case "TABLE":
+      return (
+        <div className="my-4 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full text-left text-sm">{kids()}</table>
+        </div>
+      );
+    case "THEAD":
+    case "TBODY":
+    case "TR":
+      return React.createElement(tag.toLowerCase(), null, kids());
+    case "TH":
+      return (
+        <th className="border-b border-slate-300 px-3 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:text-white">
+          {kids()}
+        </th>
+      );
+    case "TD":
+      return (
+        <td className="border-b border-slate-200 px-3 py-2 align-top dark:border-slate-800">
+          {kids()}
+        </td>
+      );
+    default:
+      return <>{kids()}</>;
+  }
+}
+
+// Converts stored HTML into the same styled React tree (and note anchoring)
+// the Markdown path produces. Anchors are block indices ("b0", "b1", …) in
+// document order; notes saved against Markdown line:col anchors only appear
+// as orphans, which the component renders at the top rather than hiding.
+function buildHtmlTree(html, images) {
+  const anchors = new Set();
+  const out = [];
+  let idx = 0;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+
+  const pushBlock = (node) => {
+    const anchor = `b${idx++}`;
+    anchors.add(anchor);
+    const converted = convertHtmlNode(node, images, false);
+    out.push(
+      React.isValidElement(converted)
+        ? React.cloneElement(converted, {
+            key: `blk-${anchor}`,
+            "data-note-anchor": anchor,
+          })
+        : converted
+    );
+    out.push(<NoteSlot key={`slot-${anchor}`} anchor={anchor} />);
+  };
+
+  const walkTop = (node) => {
+    Array.from(node.childNodes).forEach((child) => {
+      if (child.nodeType === 3) {
+        if ((child.nodeValue || "").trim()) out.push(child.nodeValue);
+        return;
+      }
+      if (child.nodeType !== 1) return;
+      if (HTML_TOP_BLOCKS.has(child.tagName)) pushBlock(child);
+      else walkTop(child);
+    });
+  };
+
+  walkTop(doc.body);
+  return { tree: <>{out}</>, anchors };
+}
+
 const noteText = (element) => {
   if (!element) return "";
   const clone = element.cloneNode(true);
@@ -711,8 +910,17 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     [images]
   );
 
-  const rendered = useMemo(
-    () => (
+  const htmlData = useMemo(
+    () =>
+      isHtmlContent(content) && typeof DOMParser !== "undefined"
+        ? buildHtmlTree(content, images)
+        : null,
+    [content, images]
+  );
+
+  const rendered = useMemo(() => {
+    if (htmlData) return htmlData.tree;
+    return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkColorText]}
         urlTransform={(url) => url}
@@ -720,9 +928,15 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       >
         {content}
       </ReactMarkdown>
-    ),
-    [components, content]
-  );
+    );
+  }, [components, content, htmlData]);
+
+  // Notes anchored to Markdown source positions have no block to attach to in
+  // an HTML article (e.g. after the article was converted in the editor).
+  // Show them at the top instead of silently hiding the reader's notes.
+  const orphanNotes = htmlData
+    ? noteList.filter((note) => note.anchor && !htmlData.anchors.has(note.anchor))
+    : [];
 
   // Any change to the rendered article (images loading, video toggling) can
   // replace the text nodes a highlight range points at, so repaint.
@@ -986,6 +1200,13 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
           onContextMenu={onContextMenu}
           className={`markdown-body font-reading break-words [overflow-wrap:anywhere] leading-[1.75] text-slate-700 dark:text-slate-300 ${className}`}
         >
+          {orphanNotes.length > 0 && (
+            <div data-note-ui="true" className="relative z-10 my-3 space-y-2.5">
+              {orphanNotes.map((note) => (
+                <NoteCard key={note.id} note={note} />
+              ))}
+            </div>
+          )}
           {rendered}
         </div>
       </div>

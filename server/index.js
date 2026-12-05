@@ -1,11 +1,13 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 const prisma = require("./utils/prisma");
 const topicRoutes = require("./routes/topicRoutes");
 const userRoutes = require("./routes/userRoutes");
 const visitRoutes = require("./routes/visitRoutes");
 const annotationRoutes = require("./routes/annotationRoutes");
+const uploadRoutes = require("./routes/uploadRoutes");
 
 const app = express();
 
@@ -51,6 +53,8 @@ app.use("/api/topics", topicRoutes);
 app.use("/user", userRoutes);
 app.use("/api/visits", visitRoutes);
 app.use("/api/annotations", annotationRoutes);
+app.use("/api/upload", uploadRoutes);
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.get("/", (req, res) => {
   res.json({ message: "EATCODE API running (Postgres/Neon + Prisma)" });
