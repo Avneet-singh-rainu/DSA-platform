@@ -1,8 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import remarkColorText from "../utils/remarkColorText";
+import { annotationStatusLabel } from "../utils/annotations";
+import {
+  createTextWalker,
+  textOffsetAt,
+  textOffsetOfPoint,
+} from "../utils/textPosition";
 
 export const HIGHLIGHT_COLORS = [
   { key: "yellow", label: "Yellow", swatch: "#fde68a" },
@@ -15,7 +29,8 @@ export const HIGHLIGHT_COLORS = [
   { key: "red", label: "Red", swatch: "#fecaca" },
 ];
 
-const POPOVER_WIDTH = 304;
+const PALETTE_WIDTH = 344;
+
 const highlightName = (color) => `hl-${color}`;
 
 const supportsHighlights = () =>
@@ -35,7 +50,7 @@ const rangeFromOffsets = (root, start, end) => {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
     return null;
   }
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = createTextWalker(root);
   let position = 0;
   let startNode = null;
   let startOffset = 0;
@@ -64,31 +79,35 @@ const rangeFromOffsets = (root, start, end) => {
   return range.collapsed ? null : range;
 };
 
-const paintHighlights = (root, stored) => {
-  if (!supportsHighlights() || !root) return;
-  HIGHLIGHT_COLORS.forEach((color) => {
-    const name = highlightName(color.key);
-    const ranges = (stored?.[color.key] || [])
-      .map((range) => rangeFromOffsets(root, range.start, range.end))
-      .filter(Boolean);
-    if (ranges.length > 0) {
-      CSS.highlights.set(name, new Highlight(...ranges));
-    } else {
-      CSS.highlights.delete(name);
-    }
+// Stored shape is { color: [{ start, end }] }. Older saves may also carry a
+// note left over from the highlight-attached note experiment; extras are
+// preserved but ignored by the painter.
+const normalizeStored = (stored) => {
+  const entries = [];
+  HIGHLIGHT_COLORS.forEach(({ key }) => {
+    const list = Array.isArray(stored?.[key]) ? stored[key] : [];
+    list.forEach((range) => {
+      if (
+        Number.isFinite(range?.start) &&
+        Number.isFinite(range?.end) &&
+        range.end > range.start
+      ) {
+        entries.push({ ...range, color: key });
+      }
+    });
   });
+  return entries;
 };
 
-const offsetsFromRange = (root, range) => {
-  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
-    return null;
-  }
-  const before = document.createRange();
-  before.selectNodeContents(root);
-  before.setEnd(range.startContainer, range.startOffset);
-  const start = before.toString().length;
-  const end = start + range.toString().length;
-  return end > start ? { start, end } : null;
+const replaceEntries = (entries) => {
+  const next = {};
+  HIGHLIGHT_COLORS.forEach(({ key }) => {
+    next[key] = [];
+  });
+  entries.forEach(({ color, ...range }) => {
+    next[color] = [...(next[color] || []), range];
+  });
+  return next;
 };
 
 const withoutOverlap = (stored, start, end) => {
@@ -107,60 +126,525 @@ const addRange = (stored, color, start, end) => {
   return next;
 };
 
-// Shared markdown renderer. Selecting text pops up a small colour palette so
-// highlighting never needs a separate tool button.
+const findEntryContaining = (stored, start, end) =>
+  normalizeStored(stored).find(
+    (entry) => entry.start <= start && entry.end >= end
+  ) || null;
+
+const findEntryAt = (stored, offset) =>
+  normalizeStored(stored).find(
+    (entry) => offset >= entry.start && offset <= entry.end
+  ) || null;
+
+const offsetsFromRange = (root, range) => {
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+    return null;
+  }
+  const start = textOffsetOfPoint(
+    root,
+    range.startContainer,
+    range.startOffset
+  );
+  const end = textOffsetOfPoint(root, range.endContainer, range.endOffset);
+  if (start == null || end == null || end <= start) return null;
+  return { start, end };
+};
+
+const paintHighlights = (root, stored) => {
+  if (!supportsHighlights() || !root) return;
+  const entries = normalizeStored(stored);
+
+  HIGHLIGHT_COLORS.forEach(({ key }) => {
+    const ranges = entries
+      .filter((entry) => entry.color === key)
+      .map((entry) => rangeFromOffsets(root, entry.start, entry.end))
+      .filter(Boolean);
+    if (ranges.length > 0) {
+      CSS.highlights.set(highlightName(key), new Highlight(...ranges));
+    } else {
+      CSS.highlights.delete(highlightName(key));
+    }
+  });
+};
+
+const clampLeft = (centerX, width) =>
+  Math.max(8, Math.min(window.innerWidth - width - 8, centerX - width / 2));
+
+// ---------------------------------------------------------------------------
+// Standalone reader notes
+// ---------------------------------------------------------------------------
+
+const NotesContext = createContext({
+  notes: [],
+  status: "local",
+  statusLabel: "",
+  saveNote: () => {},
+  deleteNote: () => {},
+});
+
+const makeId = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `note-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+// A note is anchored to the markdown block it was written on, by the block's
+// source position (`line:column`). That keeps notes in place through reflows,
+// font swaps, and sidebar resizes.
+const normalizeNotes = (stored) => {
+  const list = Array.isArray(stored)
+    ? stored
+    : Array.isArray(stored?.notes)
+    ? stored.notes
+    : [];
+  return list
+    .map((note, index) => {
+      if (!note || typeof note !== "object") return null;
+      const md =
+        typeof note.md === "string"
+          ? note.md
+          : typeof note.text === "string"
+          ? note.text
+          : typeof note.content === "string"
+          ? note.content
+          : "";
+      const anchor =
+        typeof note.anchor === "string" && note.anchor
+          ? note.anchor
+          : Number.isFinite(note.line)
+          ? `${note.line}:1`
+          : null;
+      // Notes from the old per-article panel have no anchor. Keep them (with a
+      // null anchor) so the component can migrate them onto the first block
+      // instead of silently discarding the reader's words.
+      if (!anchor && !md.trim()) return null;
+      return {
+        id: note.id ? String(note.id) : `legacy-${anchor}-${index}`,
+        anchor,
+        md,
+        createdAt: note.createdAt || null,
+        updatedAt: note.updatedAt || null,
+      };
+    })
+    .filter(Boolean);
+};
+
+const anchorFor = (node) => {
+  const start = node?.position?.start;
+  return start ? `${start.line}:${start.column}` : null;
+};
+
+const NOTE_MARKDOWN_COMPONENTS = {
+  p: ({ children }) => (
+    <p className="my-1 break-words whitespace-normal">{children}</p>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-semibold text-slate-900 dark:text-slate-50">
+      {children}
+    </strong>
+  ),
+  em: ({ children }) => <em className="italic">{children}</em>,
+  ul: ({ children }) => (
+    <ul className="my-1 list-disc space-y-0.5 pl-5">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="my-1 list-decimal space-y-0.5 pl-5">{children}</ol>
+  ),
+  li: ({ children }) => <li className="break-words">{children}</li>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-[#007AFF] underline decoration-[#007AFF]/40 underline-offset-2 hover:decoration-[#007AFF] dark:text-[#0A84FF] dark:decoration-[#0A84FF]/50"
+    >
+      {children}
+    </a>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="my-1.5 border-l-[3px] border-[#FFCC00] pl-3 italic text-slate-500 dark:border-[#FFD60A] dark:text-slate-400">
+      {children}
+    </blockquote>
+  ),
+  code: ({ className: codeClass, children }) => {
+    const isBlock = /language-/.test(codeClass || "");
+    return (
+      <code
+        className={
+          isBlock
+            ? "font-mono text-[0.85em] text-slate-900 dark:text-slate-100"
+            : "rounded-md bg-black/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-slate-800 dark:bg-white/10 dark:text-slate-100"
+        }
+      >
+        {children}
+      </code>
+    );
+  },
+  pre: ({ children }) => (
+    <pre className="my-2 overflow-x-auto whitespace-pre-wrap break-words rounded-[12px] bg-black/[0.04] p-3 font-mono text-xs leading-relaxed text-slate-800 dark:bg-white/[0.06] dark:text-slate-100">
+      {children}
+    </pre>
+  ),
+  h1: ({ children }) => (
+    <h3 className="my-1.5 text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
+  ),
+  h2: ({ children }) => (
+    <h3 className="my-1.5 text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
+  ),
+  h3: ({ children }) => (
+    <h4 className="my-1 text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
+  ),
+  h4: ({ children }) => (
+    <h4 className="my-1 text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
+  ),
+  hr: () => <hr className="my-2.5 border-black/[0.08] dark:border-white/10" />,
+};
+
+const NoteMarkdown = ({ children }) => (
+  <div className="text-[15px] leading-[1.55] text-slate-800 dark:text-slate-100">
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm, remarkColorText]}
+      urlTransform={(url) => url}
+      components={NOTE_MARKDOWN_COMPONENTS}
+    >
+      {children}
+    </ReactMarkdown>
+  </div>
+);
+
+function NoteCard({ note }) {
+  const { status, statusLabel, saveNote, deleteNote } = useContext(NotesContext);
+  const [editing, setEditing] = useState(!note.md);
+  const [draft, setDraft] = useState(note.md || "");
+  const textareaRef = useRef(null);
+  const lastMd = useRef(note.md || "");
+
+  useEffect(() => {
+    if (!note.md) setEditing(true);
+  }, [note.md]);
+
+  useEffect(() => {
+    if (lastMd.current === (note.md || "")) return;
+    lastMd.current = note.md || "";
+    setDraft(note.md || "");
+  }, [note.md]);
+
+  useEffect(() => {
+    if (!editing) return undefined;
+    const timer = window.setTimeout(() => textareaRef.current?.focus(), 40);
+    return () => window.clearTimeout(timer);
+  }, [editing]);
+
+  const save = () => {
+    const text = draft.trim();
+    if (!text) return;
+    saveNote(note.id, text);
+    setEditing(false);
+  };
+
+  const cancel = () => {
+    if (!note.md) {
+      deleteNote(note.id);
+      return;
+    }
+    setDraft(note.md);
+    setEditing(false);
+  };
+
+  const statusText =
+    status === "saving"
+      ? "Saving…"
+      : status === "loading"
+      ? "Loading…"
+      : status === "synced"
+      ? "Synced to your account"
+      : status === "full"
+      ? "Too large to sync"
+      : "Saved on this device";
+
+  return (
+    <div
+      data-note-ui="true"
+      data-note-card="true"
+      className="font-ios overflow-hidden rounded-[20px] border border-black/[0.06] bg-white/85 shadow-[0_10px_40px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-slate-800/80 dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
+        <span className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[7px] bg-[#FFCC00] text-[11px] leading-none text-slate-900 shadow-sm"
+          >
+            ✎
+          </span>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
+            Note
+          </span>
+        </span>
+        <div className="flex items-center gap-1">
+          {!editing && note.md && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              title="Edit note"
+              aria-label="Edit note"
+              className="rounded-full px-2.5 py-1 text-[13px] font-medium text-[#007AFF] transition hover:bg-black/[0.04] active:scale-95 dark:text-[#0A84FF] dark:hover:bg-white/[0.08]"
+            >
+              Edit
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => deleteNote(note.id)}
+            title="Delete note"
+            aria-label="Delete note"
+            className="rounded-full px-2.5 py-1 text-[13px] font-medium text-[#FF3B30] transition hover:bg-[#FF3B30]/10 active:scale-95 dark:text-[#FF453A]"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <div className="px-4 pb-2 pt-1">
+        {editing ? (
+          <>
+            <textarea
+              ref={textareaRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancel();
+                }
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  save();
+                }
+              }}
+              rows={4}
+              placeholder="Write a note… Markdown works."
+              className="w-full resize-y rounded-[14px] border-0 bg-slate-100/90 px-3.5 py-2.5 text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/60 dark:bg-black/30 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:ring-[#0A84FF]/70"
+            />
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <span className="hidden text-[11px] text-slate-400 dark:text-slate-500 sm:inline">
+                Markdown · ⌘↵ to save
+              </span>
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={cancel}
+                  className="rounded-full bg-slate-100 px-4 py-1.5 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-200/80 active:scale-95 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/[0.16]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={!draft.trim()}
+                  className="rounded-full bg-[#007AFF] px-4 py-1.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#0071EB] active:scale-95 disabled:opacity-40 dark:bg-[#0A84FF] dark:hover:bg-[#409CFF]"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <NoteMarkdown>{note.md}</NoteMarkdown>
+        )}
+      </div>
+
+      <div
+        className="flex items-center gap-1.5 px-4 pb-3 pt-0.5 text-[11px] text-slate-400 dark:text-slate-500"
+        title={statusLabel}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full ${
+            status === "synced"
+              ? "bg-[#34C759]"
+              : status === "full"
+              ? "bg-[#FF3B30]"
+              : "bg-[#FF9500]"
+          }`}
+        />
+        {statusText}
+      </div>
+    </div>
+  );
+}
+
+function NoteSlot({ anchor }) {
+  const { notes } = useContext(NotesContext);
+  const list = useMemo(
+    () => notes.filter((note) => note.anchor === anchor),
+    [notes, anchor]
+  );
+  if (list.length === 0) return null;
+  return (
+    <div data-note-ui="true" className="relative z-10 my-3 space-y-2.5">
+      {list.map((note) => (
+        <NoteCard key={note.id} note={note} />
+      ))}
+    </div>
+  );
+}
+
+const blockWithNotes = (Tag, className, { noteInside = false } = {}) => {
+  const Block = ({ children, node }) => {
+    const anchor = anchorFor(node);
+    const slot = anchor ? <NoteSlot anchor={anchor} /> : null;
+    if (noteInside) {
+      return (
+        <Tag className={className} data-note-anchor={anchor || undefined}>
+          {children}
+          {slot}
+        </Tag>
+      );
+    }
+    return (
+      <>
+        <Tag className={className} data-note-anchor={anchor || undefined}>
+          {children}
+        </Tag>
+        {slot}
+      </>
+    );
+  };
+  Block.displayName = `Block(${Tag})`;
+  return Block;
+};
+
+// Anchors are on real blocks only. Parent/child pairs that would share the
+// exact same source position (ul/li, table/tr) are avoided so a note can never
+// be rendered in two places.
+const ARTICLE_BLOCKS = {
+  h1: blockWithNotes(
+    "h1",
+    "mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white"
+  ),
+  h2: blockWithNotes(
+    "h2",
+    "mt-7 mb-3 font-sans text-2xl font-bold text-slate-900 dark:text-white"
+  ),
+  h3: blockWithNotes(
+    "h3",
+    "mt-6 mb-2 font-sans text-xl font-semibold text-slate-900 dark:text-white"
+  ),
+  h4: blockWithNotes(
+    "h4",
+    "mt-5 mb-2 font-sans text-lg font-semibold text-slate-900 dark:text-white"
+  ),
+  p: blockWithNotes("p", "my-3 break-words whitespace-normal"),
+  ul: blockWithNotes("ul", "my-3 list-disc space-y-1 pl-6"),
+  ol: blockWithNotes("ol", "my-3 list-decimal space-y-1 pl-6"),
+  li: ({ children }) => (
+    <li className="break-words whitespace-normal pl-1">{children}</li>
+  ),
+  blockquote: blockWithNotes(
+    "blockquote",
+    "my-4 border-l-4 border-emerald-500 bg-emerald-50/60 px-4 py-2 italic text-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
+  ),
+  pre: blockWithNotes(
+    "pre",
+    "my-4 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-100 p-4 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+  ),
+};
+
+const noteText = (element) => {
+  if (!element) return "";
+  const clone = element.cloneNode(true);
+  clone.querySelectorAll("[data-note-ui]").forEach((node) => node.remove());
+  return (clone.textContent || "").replace(/\s+/g, " ").trim().slice(0, 90);
+};
+
+// Shared markdown renderer. Selecting text pops up a colour palette; right
+// clicking a block adds a standalone note that renders inline as markdown.
 const MarkdownContent = ({ content, images = [], className = "", storageKey }) => {
   const contentRef = useRef(null);
+  const wrapRef = useRef(null);
+  const popoverRef = useRef(null);
+  const menuRef = useRef(null);
   const selectionTimer = useRef(null);
+
   const [highlights, setHighlights] = useSyncedAnnotation(
     "highlight",
     storageKey || "",
     {}
   );
+  const highlightsRef = useRef(highlights);
+  highlightsRef.current = highlights;
+
+  const [notes, setNotes, notesStatus] = useSyncedAnnotation(
+    "notes",
+    storageKey || "",
+    []
+  );
+  const noteList = useMemo(() => normalizeNotes(notes), [notes]);
+
+  // One-time migration: anchor legacy (panel-era) notes to the first block of
+  // the article so they stay visible inline now.
+  const migratedRef = useRef("");
+  useEffect(() => {
+    if (!noteList.some((note) => !note.anchor)) return;
+    const sig = `${storageKey || ""}|${noteList.map((n) => n.id).join(",")}`;
+    if (migratedRef.current === sig) return;
+    const first = contentRef.current?.querySelector?.("[data-note-anchor]");
+    const anchor = first?.getAttribute("data-note-anchor");
+    if (!anchor) return;
+    migratedRef.current = sig;
+    setNotes((previous) =>
+      normalizeNotes(previous).map((note) =>
+        note.anchor ? note : { ...note, anchor }
+      )
+    );
+  }, [noteList, setNotes, storageKey]);
+
   const [popover, setPopover] = useState(null);
+  const [menu, setMenu] = useState(null);
   const [activeColor, setActiveColor] = useState("yellow");
   const supported = supportsHighlights();
+
+  const saveNote = useCallback(
+    (id, md) => {
+      const now = new Date().toISOString();
+      setNotes((previous) =>
+        normalizeNotes(previous).map((note) =>
+          note.id === id ? { ...note, md, updatedAt: now } : note
+        )
+      );
+    },
+    [setNotes]
+  );
+
+  const deleteNote = useCallback(
+    (id) => {
+      setNotes((previous) =>
+        normalizeNotes(previous).filter((note) => note.id !== id)
+      );
+    },
+    [setNotes]
+  );
+
+  const notesStatusLabel = annotationStatusLabel(notesStatus);
+  const notesApi = useMemo(
+    () => ({
+      notes: noteList,
+      status: notesStatus,
+      statusLabel: notesStatusLabel,
+      saveNote,
+      deleteNote,
+    }),
+    [noteList, notesStatus, notesStatusLabel, saveNote, deleteNote]
+  );
 
   // Stable component map: re-rendering with new function identities would
   // remount the markdown and detach the ranges backing the highlights.
   const components = useMemo(
     () => ({
-      h1: ({ children }) => (
-        <h1 className="mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white">
-          {children}
-        </h1>
-      ),
-      h2: ({ children }) => (
-        <h2 className="mt-7 mb-3 font-sans text-2xl font-bold text-slate-900 dark:text-white">
-          {children}
-        </h2>
-      ),
-      h3: ({ children }) => (
-        <h3 className="mt-6 mb-2 font-sans text-xl font-semibold text-slate-900 dark:text-white">
-          {children}
-        </h3>
-      ),
-      h4: ({ children }) => (
-        <h4 className="mt-5 mb-2 font-sans text-lg font-semibold text-slate-900 dark:text-white">
-          {children}
-        </h4>
-      ),
-      p: ({ children }) => (
-        <p className="my-3 break-words whitespace-normal">{children}</p>
-      ),
+      ...ARTICLE_BLOCKS,
       strong: ({ children }) => (
         <strong className="font-semibold text-slate-900 dark:text-white">
           {children}
         </strong>
-      ),
-      ul: ({ children }) => (
-        <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>
-      ),
-      ol: ({ children }) => (
-        <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>
-      ),
-      li: ({ children }) => (
-        <li className="break-words whitespace-normal pl-1">{children}</li>
       ),
       a: ({ href, children }) => (
         <a
@@ -171,11 +655,6 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
         >
           {children}
         </a>
-      ),
-      blockquote: ({ children }) => (
-        <blockquote className="my-4 border-l-4 border-emerald-500 bg-emerald-50/60 px-4 py-2 italic text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
-          {children}
-        </blockquote>
       ),
       code: ({ className: codeClass, children }) => {
         const isBlock = /language-/.test(codeClass || "");
@@ -191,16 +670,20 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
           </code>
         );
       },
-      pre: ({ children }) => (
-        <pre className="my-4 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-100 p-4 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
-          {children}
-        </pre>
-      ),
-      table: ({ children }) => (
-        <div className="my-4 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-left text-sm">{children}</table>
-        </div>
-      ),
+      table: ({ children, node }) => {
+        const anchor = anchorFor(node);
+        return (
+          <>
+            <div
+              data-note-anchor={anchor || undefined}
+              className="my-4 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
+            >
+              <table className="w-full text-left text-sm">{children}</table>
+            </div>
+            {anchor && <NoteSlot anchor={anchor} />}
+          </>
+        );
+      },
       th: ({ children }) => (
         <th className="border-b border-slate-300 px-3 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:text-white">
           {children}
@@ -241,22 +724,18 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     [components, content]
   );
 
+  // Any change to the rendered article (images loading, video toggling) can
+  // replace the text nodes a highlight range points at, so repaint.
   useEffect(() => {
-    paintHighlights(contentRef.current, highlights);
-  }, [highlights, content]);
-
-  // Anything that re-renders the article (toggling the video, images loading)
-  // replaces the text nodes a highlight range points at. Repaint when that
-  // happens so the colour never silently disappears.
-  useEffect(() => {
+    if (!supported) return undefined;
     const root = contentRef.current;
-    if (!supported || !root) return undefined;
+    if (!root) return undefined;
     let frame = 0;
     const observer = new MutationObserver(() => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        paintHighlights(root, highlights);
+        paintHighlights(root, highlightsRef.current);
       });
     });
     observer.observe(root, {
@@ -268,7 +747,30 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       if (frame) window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [highlights, supported, content]);
+  }, [supported, content]);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    paintHighlights(root, highlights);
+  }, [highlights, content, notes]);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return undefined;
+    const repaint = () => paintHighlights(root, highlightsRef.current);
+    let observer;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(repaint);
+      observer.observe(root);
+    }
+    window.addEventListener("resize", repaint);
+    document.fonts?.ready.then(repaint);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", repaint);
+    };
+  }, [content]);
 
   useEffect(() => () => clearHighlightLayers(), []);
 
@@ -277,6 +779,13 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     const root = contentRef.current;
     const selection = window.getSelection();
     if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      setPopover(null);
+      return;
+    }
+    const anchorNode = selection.anchorNode;
+    const anchorElement =
+      anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
+    if (anchorElement?.closest?.("[data-note-ui]")) {
       setPopover(null);
       return;
     }
@@ -291,16 +800,16 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       setPopover(null);
       return;
     }
-    const left = Math.max(
-      8,
-      Math.min(
-        window.innerWidth - POPOVER_WIDTH - 8,
-        rect.left + rect.width / 2 - POPOVER_WIDTH / 2
-      )
-    );
-    const top = rect.top > 72 ? rect.top - 52 : rect.bottom + 12;
-    setPopover({ ...offsets, left, top });
-  }, [supported]);
+    const existing = findEntryContaining(highlightsRef.current, offsets.start, offsets.end);
+    setPopover({
+      start: offsets.start,
+      end: offsets.end,
+      color: existing?.color || activeColor,
+      centerX: rect.left + rect.width / 2,
+      anchorTop: rect.top,
+      anchorBottom: rect.bottom,
+    });
+  }, [supported, activeColor]);
 
   useEffect(() => {
     if (!supported) return undefined;
@@ -309,24 +818,54 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       if (selectionTimer.current) clearTimeout(selectionTimer.current);
       selectionTimer.current = setTimeout(showForSelection, 160);
     };
-    const hide = () => setPopover(null);
+    const hidePalette = () => setPopover(null);
     const onKeyDown = (event) => {
       if (event.key === "Escape") setPopover(null);
     };
 
     document.addEventListener("selectionchange", onSelectionChange);
-    window.addEventListener("scroll", hide, true);
-    window.addEventListener("resize", hide);
+    window.addEventListener("scroll", hidePalette, true);
     window.addEventListener("keydown", onKeyDown);
 
     return () => {
       if (selectionTimer.current) clearTimeout(selectionTimer.current);
       document.removeEventListener("selectionchange", onSelectionChange);
-      window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("resize", hide);
+      window.removeEventListener("scroll", hidePalette, true);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [showForSelection, supported]);
+
+  useEffect(() => {
+    if (!popover) return undefined;
+    const onPointerDown = (event) => {
+      if (popoverRef.current?.contains(event.target)) return;
+      setPopover(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [popover]);
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const onPointerDown = (event) => {
+      if (menuRef.current?.contains(event.target)) return;
+      setMenu(null);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setMenu(null);
+    };
+    const close = () => setMenu(null);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
 
   const applyColor = (color) => {
     if (!popover) return;
@@ -341,27 +880,131 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     setPopover(null);
   };
 
+  const onContentClick = (event) => {
+    if (!supported) return;
+    if (event.target.closest?.("[data-note-ui]")) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    const root = contentRef.current;
+    if (!root) return;
+    const offset = textOffsetAt(root, event.clientX, event.clientY);
+    if (offset == null) return;
+    const entry = findEntryAt(highlightsRef.current, offset);
+    if (!entry) return;
+    const range = rangeFromOffsets(root, entry.start, entry.end);
+    const rect = range?.getBoundingClientRect();
+    if (!rect) return;
+    setPopover({
+      start: entry.start,
+      end: entry.end,
+      color: entry.color,
+      centerX: rect.left + rect.width / 2,
+      anchorTop: rect.top,
+      anchorBottom: rect.bottom,
+    });
+  };
+
+  const anchorAt = (event) => {
+    const root = contentRef.current;
+    if (!root) return null;
+    const direct = event.target.closest?.("[data-note-anchor]");
+    if (direct && root.contains(direct)) {
+      return { anchor: direct.getAttribute("data-note-anchor"), element: direct };
+    }
+    const blocks = Array.from(
+      root.querySelectorAll("[data-note-anchor]")
+    ).filter((element) => element.getClientRects().length > 0);
+    let candidate = null;
+    for (const block of blocks) {
+      if (block.getBoundingClientRect().top <= event.clientY) candidate = block;
+      else break;
+    }
+    if (!candidate) candidate = blocks[0] || null;
+    if (!candidate) return null;
+    return { anchor: candidate.getAttribute("data-note-anchor"), element: candidate };
+  };
+
+  const onContextMenu = (event) => {
+    const root = contentRef.current;
+    if (!root || !root.contains(event.target)) return;
+    if (
+      event.target.closest?.(
+        "a, img, input, textarea, select, button, [data-note-ui]"
+      )
+    ) {
+      return;
+    }
+    const found = anchorAt(event);
+    if (!found?.anchor) return;
+
+    event.preventDefault();
+    setPopover(null);
+    const width = 260;
+    const height = 58;
+    setMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
+      anchor: found.anchor,
+      snippet: noteText(found.element),
+    });
+  };
+
+  const addNote = () => {
+    if (!menu) return;
+    const now = new Date().toISOString();
+    const note = {
+      id: makeId(),
+      anchor: menu.anchor,
+      md: "",
+      createdAt: now,
+      updatedAt: now,
+    };
+    setNotes((previous) => [...normalizeNotes(previous), note]);
+    setMenu(null);
+  };
+
   if (!content) return null;
 
+  const paletteTop = popover
+    ? Math.min(
+        popover.anchorTop > 80
+          ? popover.anchorTop - 52
+          : popover.anchorBottom + 12,
+        window.innerHeight - 56
+      )
+    : 0;
+
   return (
-    <>
-      <div
-        ref={contentRef}
-        onMouseUp={showForSelection}
-        className={`markdown-body font-reading break-words [overflow-wrap:anywhere] leading-[1.75] text-slate-700 dark:text-slate-300 ${className}`}
-      >
-        {rendered}
+    <NotesContext.Provider value={notesApi}>
+      <div ref={wrapRef} className="relative">
+        <div
+          ref={contentRef}
+          onMouseUp={(event) => {
+            if (event.button === 0) showForSelection();
+          }}
+          onClick={onContentClick}
+          onContextMenu={onContextMenu}
+          className={`markdown-body font-reading break-words [overflow-wrap:anywhere] leading-[1.75] text-slate-700 dark:text-slate-300 ${className}`}
+        >
+          {rendered}
+        </div>
       </div>
 
       {popover && supported && (
         <div
+          ref={popoverRef}
           role="toolbar"
           aria-label="Highlight selected text"
           onMouseDown={(event) => event.preventDefault()}
-          style={{ top: popover.top, left: popover.left, width: POPOVER_WIDTH }}
-          className="fixed z-[60] flex items-center justify-between gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          style={{
+            top: paletteTop,
+            left: clampLeft(popover.centerX, PALETTE_WIDTH),
+            width: PALETTE_WIDTH,
+            maxWidth: "calc(100vw - 16px)",
+          }}
+          className="font-ios fixed z-[60] flex items-center gap-1 rounded-full border border-black/[0.06] bg-white/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.16)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-slate-800/85 dark:shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
         >
-          <div className="flex items-center gap-1">
+          <div className="flex flex-1 items-center gap-1">
             {HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.key}
@@ -369,8 +1012,8 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
                 title={`${color.label} highlight`}
                 aria-label={`${color.label} highlight`}
                 onClick={() => applyColor(color.key)}
-                className={`h-7 w-7 rounded-full border border-black/10 transition-transform hover:scale-110 ${
-                  activeColor === color.key
+                className={`h-6 w-6 shrink-0 rounded-full border border-black/10 transition-transform hover:scale-110 sm:h-7 sm:w-7 ${
+                  popover.color === color.key
                     ? "ring-2 ring-slate-400 ring-offset-1 dark:ring-slate-500 dark:ring-offset-slate-900"
                     : ""
                 }`}
@@ -378,19 +1021,51 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
               />
             ))}
           </div>
-          <span className="h-6 w-px bg-slate-300 dark:bg-slate-700" />
+          <span className="h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
           <button
             type="button"
             title="Remove highlight"
             aria-label="Remove highlight"
             onClick={() => applyColor("eraser")}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             ⌫
           </button>
         </div>
       )}
-    </>
+
+      {menu && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Article note"
+          style={{ top: menu.y, left: menu.x, width: 260 }}
+          className="font-ios fixed z-[70] overflow-hidden rounded-[18px] border border-black/[0.06] bg-white/75 p-1 shadow-[0_16px_50px_rgba(0,0,0,0.20),0_3px_12px_rgba(0,0,0,0.08)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-slate-800/75 dark:shadow-[0_16px_50px_rgba(0,0,0,0.55)]"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={addNote}
+            className="flex w-full items-center gap-2.5 rounded-[13px] px-2.5 py-2 text-left transition hover:bg-black/[0.05] active:bg-black/[0.08] dark:hover:bg-white/10 dark:active:bg-white/[0.14]"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] bg-[#FFCC00] text-[13px] leading-none text-slate-900 shadow-sm"
+            >
+              ✎
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-medium leading-tight text-slate-900 dark:text-slate-50">
+                Add Note
+              </span>
+              <span className="mt-0.5 block truncate text-[12px] leading-tight text-slate-400 dark:text-slate-500">
+                {menu.snippet || "This paragraph"}
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
+    </NotesContext.Provider>
   );
 };
 
