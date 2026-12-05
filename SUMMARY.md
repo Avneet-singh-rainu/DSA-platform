@@ -151,3 +151,11 @@
 - `client/src/index.css`, `client/index.html`, `client/package.json`, `client/package-lock.json` — fonts/highlighter deps
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — logs (including this entry)
+
+## 2026-12-05 — PR #11 merged; readability/sidebar work opened as new PR
+
+- PR #11 (TipTap editor + upload API) was merged into master as `7f7dd53` before the readability/sidebar commit landed on the old branch, so that commit was cherry-picked onto a fresh branch (`feat/code-readability-sidebar`, clean apply) and opened as a new PR. LinkedIn cover JPG remains untracked by design.
+
+### Files changed
+
+- `SUMMARY.md`, `CODE_SUMMARY.md` — this entry appended (docs commit on the new branch)
