@@ -338,7 +338,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         <MarkdownContent
           content={data.content}
           images={images}
-          className="mt-2 text-[17px] sm:text-lg"
+          className="mt-2 text-[19px] sm:text-[20px]"
           storageKey={key}
         />
       )}

@@ -9,6 +9,9 @@ import React, {
 } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeHighlight from "rehype-highlight";
+import { common, createLowlight } from "lowlight";
+import "highlight.js/styles/github-dark-dimmed.css";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import remarkColorText from "../utils/remarkColorText";
 import { annotationStatusLabel } from "../utils/annotations";
@@ -31,6 +34,10 @@ export const HIGHLIGHT_COLORS = [
 ];
 
 const PALETTE_WIDTH = 344;
+
+// Shared highlighter for HTML articles (the Markdown path goes through
+// rehype-highlight with the same language subset).
+const highlighter = createLowlight(common);
 
 const highlightName = (color) => `hl-${color}`;
 
@@ -234,6 +241,54 @@ const anchorFor = (node) => {
   return start ? `${start.line}:${start.column}` : null;
 };
 
+// Editor-style code block: always dark, never wraps mid-token, with a
+// language label and copy button. Extra props (e.g. data-note-anchor from
+// the HTML converter's cloneElement) land on the root element.
+function CodeBlock({ children, ...rest }) {
+  const [copied, setCopied] = useState(false);
+  const preRef = useRef(null);
+  const child = React.Children.toArray(children)[0];
+  const lang =
+    /language-([\w-]+)/.exec(child?.props?.className || "")?.[1] || "";
+  const copy = async () => {
+    const text = preRef.current?.querySelector("code")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard unavailable (permissions / insecure context).
+    }
+  };
+  return (
+    <div
+      {...rest}
+      className="group relative my-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 shadow-sm"
+    >
+      <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.04] px-4 py-1.5">
+        <span className="font-code text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          {lang || "code"}
+        </span>
+        <button
+          type="button"
+          onClick={copy}
+          title="Copy code"
+          aria-label="Copy code"
+          className="rounded-md px-2 py-0.5 font-code text-[11px] font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-95"
+        >
+          {copied ? "Copied ✓" : "Copy"}
+        </button>
+      </div>
+      <pre
+        ref={preRef}
+        className="overflow-x-auto whitespace-pre p-4 font-code text-[15px] leading-7 text-slate-100"
+      >
+        {children}
+      </pre>
+    </div>
+  );
+}
+
 const NOTE_MARKDOWN_COMPONENTS = {
   p: ({ children }) => (
     <p className="my-1 break-words whitespace-normal">{children}</p>
@@ -272,19 +327,15 @@ const NOTE_MARKDOWN_COMPONENTS = {
       <code
         className={
           isBlock
-            ? "font-mono text-[0.85em] text-slate-900 dark:text-slate-100"
-            : "rounded-md bg-black/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-slate-800 dark:bg-white/10 dark:text-slate-100"
+            ? "font-code text-[15px] leading-7 text-slate-100"
+            : "rounded-md bg-black/[0.06] px-1.5 py-0.5 font-code text-[1em] text-slate-800 dark:bg-white/10 dark:text-slate-100"
         }
       >
         {children}
       </code>
     );
   },
-  pre: ({ children }) => (
-    <pre className="my-2 overflow-x-auto whitespace-pre-wrap break-words rounded-[12px] bg-black/[0.04] p-3 font-mono text-xs leading-relaxed text-slate-800 dark:bg-white/[0.06] dark:text-slate-100">
-      {children}
-    </pre>
-  ),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   h1: ({ children }) => (
     <h3 className="my-1.5 text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
   ),
@@ -304,6 +355,7 @@ const NoteMarkdown = ({ children }) => (
   <div className="text-[15px] leading-[1.55] text-slate-800 dark:text-slate-100">
     <ReactMarkdown
       remarkPlugins={[remarkGfm, remarkColorText]}
+      rehypePlugins={[[rehypeHighlight, { detect: false, languages: common }]]}
       urlTransform={(url) => url}
       components={NOTE_MARKDOWN_COMPONENTS}
     >
@@ -517,6 +569,16 @@ const blockWithNotes = (Tag, className, { noteInside = false } = {}) => {
 // Anchors are on real blocks only. Parent/child pairs that would share the
 // exact same source position (ul/li, table/tr) are avoided so a note can never
 // be rendered in two places.
+const preWithNotes = ({ children, node }) => {
+  const anchor = anchorFor(node);
+  return (
+    <>
+      <CodeBlock data-note-anchor={anchor || undefined}>{children}</CodeBlock>
+      {anchor ? <NoteSlot anchor={anchor} /> : null}
+    </>
+  );
+};
+
 const ARTICLE_BLOCKS = {
   h1: blockWithNotes(
     "h1",
@@ -544,10 +606,7 @@ const ARTICLE_BLOCKS = {
     "blockquote",
     "my-4 border-l-4 border-emerald-500 bg-emerald-50/60 px-4 py-2 italic text-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
   ),
-  pre: blockWithNotes(
-    "pre",
-    "my-4 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-100 p-4 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-  ),
+  pre: preWithNotes,
 };
 
 // ---------------------------------------------------------------------------
@@ -576,6 +635,24 @@ const resolveHtmlImg = (src, images) => {
   const match = /^image:(\d+)$/.exec(src || "");
   return match && images[Number(match[1])] ? images[Number(match[1])] : src;
 };
+
+// lowlight returns a hast tree of token spans; render it as React spans
+// carrying the hljs-* classes the theme CSS colours.
+function tokensToReact(node) {
+  if (!node) return null;
+  if (node.type === "text") return node.value;
+  const children = (node.children || []).map((child, i) => {
+    const converted = tokensToReact(child);
+    return converted == null ? null : (
+      <React.Fragment key={i}>{converted}</React.Fragment>
+    );
+  });
+  if (node.type === "element") {
+    const cls = node.properties?.className?.join(" ") || undefined;
+    return <span className={cls}>{children}</span>;
+  }
+  return <>{children}</>;
+}
 
 function convertHtmlNode(node, images, inPre) {
   if (node.nodeType === 3) return node.nodeValue;
@@ -606,16 +683,36 @@ function convertHtmlNode(node, images, inPre) {
       return <u>{kids()}</u>;
     case "S":
       return <s>{kids()}</s>;
-    case "CODE":
-      return inPre ? (
-        <code className="font-mono text-sm text-slate-900 dark:text-slate-100">
-          {kids()}
-        </code>
-      ) : (
-        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.95em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300">
-          {kids()}
-        </code>
-      );
+    case "CODE": {
+      if (!inPre) {
+        return (
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-code text-[1em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300">
+            {kids()}
+          </code>
+        );
+      }
+      const lang = /language-([\w-]+)/.exec(
+        node.getAttribute("class") || ""
+      )?.[1];
+      const text = node.textContent || "";
+      try {
+        const result =
+          lang && highlighter.registered?.(lang)
+            ? highlighter.highlight(lang, text)
+            : highlighter.highlightAuto(text);
+        return (
+          <code className="font-code text-[15px] leading-7 text-slate-100">
+            {tokensToReact(result)}
+          </code>
+        );
+      } catch {
+        return (
+          <code className="font-code text-[15px] leading-7 text-slate-100">
+            {kids()}
+          </code>
+        );
+      }
+    }
     case "A":
       return (
         <a
@@ -679,7 +776,7 @@ function convertHtmlNode(node, images, inPre) {
         <blockquote className={HTML_BLOCK_CLS.blockquote}>{kids()}</blockquote>
       );
     case "PRE":
-      return <pre className={HTML_BLOCK_CLS.pre}>{kids(true)}</pre>;
+      return <CodeBlock>{kids(true)}</CodeBlock>;
     case "TABLE":
       return (
         <div className="my-4 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
@@ -856,13 +953,13 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
         </a>
       ),
       code: ({ className: codeClass, children }) => {
-        const isBlock = /language-/.test(codeClass || "");
+        const isBlock = /language-|hljs/.test(codeClass || "");
         return (
           <code
             className={
               isBlock
-                ? "font-mono text-sm text-slate-900 dark:text-slate-100"
-                : "rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.95em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300"
+                ? `${codeClass || ""} font-code text-[15px] leading-7 text-slate-100`
+                : "rounded bg-slate-100 px-1.5 py-0.5 font-code text-[1em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300"
             }
           >
             {children}
@@ -923,6 +1020,7 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkColorText]}
+        rehypePlugins={[[rehypeHighlight, { detect: false, languages: common }]]}
         urlTransform={(url) => url}
         components={components}
       >
