@@ -1,7 +1,7 @@
 import api from "./authApi";
 import { API_BASE } from "./apiBase";
 
-// Per-article annotations (pen drawings + text highlights).
+// Per-article annotations (pen drawings, text highlights, reader notes).
 // localStorage is always the fast local copy; when the reader is signed in the
 // same JSON is mirrored to Postgres so it follows them across devices.
 const PREFIX = {
