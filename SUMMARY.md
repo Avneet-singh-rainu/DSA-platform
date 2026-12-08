@@ -310,3 +310,21 @@
 - `server/.gitignore` — ignores `scripts/backups/` so DB snapshots are not committed
 - Database: `Topic.content` updated for 94 rows
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Pull request opened for the reader/formatting work
+
+- Committed the outstanding reader changes as `5745bc2` and pushed `feat/code-readability-sidebar`.
+- PR #12 had already been merged on 2026-12-05, so the new commits had no open PR. Opened **PR #13** against `master`:
+  `https://github.com/Avneet-singh-rainu/DSA-platform/pull/13`
+- First check showed the PR as conflicting: `master` had merged the same branch earlier, and the rebuild produced different hashed build assets plus duplicate doc history. Merged `origin/master` into the branch (`5aa031e`) instead of force-pushing:
+  - Took the branch copy of `SUMMARY.md`, `CODE_SUMMARY.md` (they were strict supersets of `master`), `MarkdownContent.jsx` and `index.css` (master's source was identical to the branch's older commit).
+  - Deleted and rebuilt `client/build` from the merged source so the tracked bundle matches: `index-DMoOeehC.js`, `index-B2OQc2b1.css`.
+- Pushed the merge; GitHub now reports PR #13 as `MERGEABLE` / `CLEAN` with 4 commits.
+- Intentional untracked files left alone: `eatcode-linkedin-cover.jpg`, `nocturne/`, `server/scripts/add-agentic-interview-questions.mjs`.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx`, `client/src/components/TipTapEditor.jsx`, `client/src/index.css`, `client/src/utils/annotations.js`
+- `server/routes/annotationRoutes.js`, `server/.gitignore`, `server/scripts/strip-authored-highlights.mjs`
+- `client/build/**` — rebuilt after the merge
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

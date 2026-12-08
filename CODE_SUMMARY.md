@@ -366,3 +366,26 @@ articles, HTML/TipTap articles, and reader notes):
 - `server/.gitignore` — ignore `scripts/backups/`
 - Database — `Topic.content` for 94 rows
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Pull request opened for the reader/formatting work
+
+### What was done
+
+- Committed the accumulated work (header de-duplication, unified selection palette, selection-only sizes, persistent `format` annotations, authored-highlight cleanup script, rebuilt bundle) as `5745bc2`.
+- PR #12 was already merged on master, so created **PR #13** from `feat/code-readability-sidebar` into `master`.
+- The PR initially reported conflicts because master contained a squashed merge of the same branch and a differently-hashed `client/build`. Merged `origin/master` (`5aa031e`) rather than force-pushing:
+  - `git diff 6f9ee9a origin/master -- client/src server` was empty, so master's source matched the branch's earlier commit; resolved `MarkdownContent.jsx` and `index.css` with the branch side.
+  - `git diff HEAD origin/master --numstat -- SUMMARY.md CODE_SUMMARY.md` was `0 214` / `0 151`, so the branch docs were strict supersets; kept the branch side.
+  - Removed `client/build`, reran `npm run build`, and staged the regenerated output (`index-DMoOeehC.js`, `index-B2OQc2b1.css`).
+- Pushed; `gh pr view 13` now reports `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`, 4 commits.
+
+### Verification
+
+- `npm run build` passes after the merge (same bundle hashes as before the conflict resolution).
+- Local `git status` clean except the three intentionally untracked paths.
+- No in-browser testing (per standing instruction).
+
+### Files changed
+
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+- `client/build/**` — rebuilt after merge resolution
