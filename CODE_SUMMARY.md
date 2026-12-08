@@ -413,3 +413,32 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/src/hooks/useAppFontSize.js`, `client/src/pages/Settings.jsx` — new
 - `client/index.html`, `client/build/**`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
+
+### What was done
+
+- `TrackDocs.jsx` typography converted from px to rem so the `/settings` text-size preset scales it:
+  - sidebar heading `text-[15px]` → `text-[0.9375rem]`, count badge `text-[11px]` → `text-[0.75rem]`;
+  - search input `text-[15px]` → `text-[0.9375rem]`;
+  - group header `text-[13px]` → `text-[0.875rem]`; chevron `text-[10px]` → `text-[0.625rem]`; group count `text-[11px]` → `text-[0.75rem]`;
+  - guide title `text-[14px]` → `text-[0.9375rem]`, index `text-[12px]` → `text-[0.75rem]`, bookmark `text-[15px]` → `text-[0.9375rem]`.
+- Contrast/legibility: group header `text-slate-600`/`slate-300` (was `slate-500`/`slate-400`), inactive guide `text-slate-700`/`slate-200` (was `slate-600`/`slate-300`), numbers and counts darkened, search placeholder `slate-500`/`slate-400`, row padding `py-[7px]` → `py-2`, index column `w-4` → `min-w-4`.
+- Group headers (`font-bold uppercase tracking-[0.1em]`) changed to `font-medium tracking-normal`; active guide uses `font-medium` + emerald colour/background/rail instead of `font-semibold`.
+- Completed state in the sidebar:
+  - `getStoredUser()` helper + `completedIds` state;
+  - mount effect resolves the signed-in user (`fetchUserByid`) and stores `completed.map(c => c.questionId)` in a `Set`;
+  - `eatcode:completed` window listener adds/removes an id when the article header tick is toggled;
+  - each completed guide renders a `✓` (`text-emerald-600` / `slate` dark variant) before the bookmark star.
+- `ArticleView.jsx`: `toggleDone` dispatches `window.dispatchEvent(new CustomEvent("eatcode:completed", { detail: { id: key, done } }))` on success and on rollback, so the menu updates without refetching.
+
+### Verification
+
+- `npm run build` passes.
+- No in-browser testing; owner verifies by changing Settings → Text size and watching the guide sidebar, and by marking an article done from its header.
+
+### Files changed
+
+- `client/src/components/TrackDocs.jsx`
+- `client/src/components/ArticleView.jsx`
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

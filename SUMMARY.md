@@ -348,3 +348,17 @@
 - `client/src/components/MarkdownContent.jsx` — rem heading/code sizes
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
+
+- **Text size now follows the app setting.** The guide sidebar used fixed pixel sizes (`text-[15px]`, `text-[13px]`, `text-[14px]`, `text-[11px]`, `text-[12px]`, `text-[10px]`), so Compact/Large/Extra large in Settings only changed the rest of the app. All sidebar typography is now in rem (`0.9375rem`, `0.875rem`, `0.75rem`, `0.625rem`) and scales with the preset.
+- **Readability pass on the sidebar:** guide titles are one step larger (0.9375rem instead of 0.875rem), row padding increased (`py-2`), inactive titles darkened to `slate-700` / `slate-200`, numbers and count badges darkened, search placeholder and counts given more contrast.
+- **Submenu headers are no longer bold.** Group names dropped `font-bold uppercase tracking-[0.1em]` and are now `font-medium` normal case at 0.875rem, with active rows marked by colour, background and the emerald rail instead of heavy weight.
+- **Completed ticks in the menu:** the sidebar now loads the reader's completions (same `Completed` rows as the dashboard and solved filter) and shows a green ✓ next to every finished guide. Marking an article done from its header updates the menu immediately through a `eatcode:completed` window event dispatched by `ArticleView`, and reverts if the API call fails.
+- `npm run build` passes; `client/build` is ignored (PR #15 policy) and rebuilt locally only.
+
+### Files changed
+
+- `client/src/components/TrackDocs.jsx` — rem typography, contrast/padding, non-bold group headers, completion state, ✓ per completed guide
+- `client/src/components/ArticleView.jsx` — dispatch `eatcode:completed` on completion toggle (and on rollback)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

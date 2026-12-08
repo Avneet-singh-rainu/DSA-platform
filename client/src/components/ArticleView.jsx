@@ -97,8 +97,19 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     setIsDone(next);
     try {
       await api.put(`${API_BASE}/user/${myId}/complete/${key}`);
+      // Keep the track sidebar in sync without refetching the user.
+      window.dispatchEvent(
+        new CustomEvent("eatcode:completed", {
+          detail: { id: key, done: next },
+        })
+      );
     } catch (e) {
       setIsDone(!next);
+      window.dispatchEvent(
+        new CustomEvent("eatcode:completed", {
+          detail: { id: key, done: !next },
+        })
+      );
       if (e.response?.status === 401) navigate("/login");
     }
   };
