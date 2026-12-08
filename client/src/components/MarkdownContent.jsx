@@ -281,7 +281,7 @@ function CodeBlock({ children, ...rest }) {
       </div>
       <pre
         ref={preRef}
-        className="overflow-x-auto whitespace-pre p-4 font-code text-[15px] leading-7 text-slate-100"
+        className="overflow-x-auto whitespace-pre p-4 font-code text-[0.9375rem] leading-7 text-slate-100"
       >
         {children}
       </pre>
@@ -327,7 +327,7 @@ const NOTE_MARKDOWN_COMPONENTS = {
       <code
         className={
           isBlock
-            ? "font-code text-[15px] leading-7 text-slate-100"
+            ? "font-code text-[0.9375rem] leading-7 text-slate-100"
             : "rounded-md bg-black/[0.06] px-1.5 py-0.5 font-code text-[1em] text-slate-800 dark:bg-white/10 dark:text-slate-100"
         }
       >
@@ -337,16 +337,16 @@ const NOTE_MARKDOWN_COMPONENTS = {
   },
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   h1: ({ children }) => (
-    <h3 className="my-1.5 text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
+    <h3 className="my-1.5 text-[1.0625rem] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
   ),
   h2: ({ children }) => (
-    <h3 className="my-1.5 text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
+    <h3 className="my-1.5 text-[1.0625rem] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h3>
   ),
   h3: ({ children }) => (
-    <h4 className="my-1 text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
+    <h4 className="my-1 text-[0.9375rem] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
   ),
   h4: ({ children }) => (
-    <h4 className="my-1 text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
+    <h4 className="my-1 text-[0.9375rem] font-bold tracking-tight text-slate-900 dark:text-slate-50">{children}</h4>
   ),
   hr: () => <hr className="my-2.5 border-black/[0.08] dark:border-white/10" />,
 };
@@ -701,13 +701,13 @@ function convertHtmlNode(node, images, inPre) {
             ? highlighter.highlight(lang, text)
             : highlighter.highlightAuto(text);
         return (
-          <code className="font-code text-[15px] leading-7 text-slate-100">
+          <code className="font-code text-[0.9375rem] leading-7 text-slate-100">
             {tokensToReact(result)}
           </code>
         );
       } catch {
         return (
-          <code className="font-code text-[15px] leading-7 text-slate-100">
+          <code className="font-code text-[0.9375rem] leading-7 text-slate-100">
             {kids()}
           </code>
         );
@@ -958,7 +958,7 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
           <code
             className={
               isBlock
-                ? `${codeClass || ""} font-code text-[15px] leading-7 text-slate-100`
+                ? `${codeClass || ""} font-code text-[0.9375rem] leading-7 text-slate-100`
                 : "rounded bg-slate-100 px-1.5 py-0.5 font-code text-[1em] text-emerald-800 dark:bg-slate-800 dark:text-emerald-300"
             }
           >

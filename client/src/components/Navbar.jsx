@@ -8,6 +8,7 @@ import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
+import SettingsIcon from "@mui/icons-material/Settings";
 
 const LINKS = [
   { to: "/", label: "Home", end: true },
@@ -97,6 +98,14 @@ const Navbar = () => {
         {/* Desktop auth */}
         <div className="hidden md:flex items-center gap-2">
           <button
+            onClick={() => go("/settings")}
+            title="Settings"
+            aria-label="Settings"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800"
+          >
+            <SettingsIcon />
+          </button>
+          <button
             onClick={toggle}
             title={isDark ? "Switch to light mode" : "Switch to dark mode"}
             className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800"
@@ -116,6 +125,9 @@ const Navbar = () => {
                 <div className="absolute right-0 mt-2 w-48 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-1 shadow-none">
                   <button className={menuItem} onClick={() => go("/profile")}>
                     Profile
+                  </button>
+                  <button className={menuItem} onClick={() => go("/settings")}>
+                    Settings
                   </button>
                   {isAdminUser(user) && (
                     <button className={menuItem} onClick={() => go("/admin")}>
@@ -185,6 +197,13 @@ const Navbar = () => {
             className={linkClass}
           >
             Profile
+          </NavLink>
+          <NavLink
+            to="/settings"
+            onClick={() => setOpen(false)}
+            className={linkClass}
+          >
+            Settings
           </NavLink>
           {isAdminUser(user) && (
             <NavLink

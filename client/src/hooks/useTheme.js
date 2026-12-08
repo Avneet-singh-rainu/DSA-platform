@@ -40,5 +40,5 @@ export function useTheme() {
     []
   );
 
-  return { theme, toggle, isDark: theme === "dark" };
+  return { theme, setTheme, toggle, isDark: theme === "dark" };
 }

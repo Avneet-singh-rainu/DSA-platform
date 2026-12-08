@@ -26,6 +26,19 @@
         ) {
           document.documentElement.classList.add("dark");
         }
+        // Apply the saved application text size before first paint so the app
+        // does not flash at the default size.
+        var savedSize = localStorage.getItem("eatcode-font-size");
+        var sizePx = {
+          compact: 14,
+          default: 16,
+          large: 18,
+          xlarge: 20,
+        }[savedSize];
+        if (sizePx) {
+          document.documentElement.style.fontSize = sizePx + "px";
+          document.documentElement.dataset.fontSize = savedSize;
+        }
       } catch (e) {}
     </script>
   </head>
