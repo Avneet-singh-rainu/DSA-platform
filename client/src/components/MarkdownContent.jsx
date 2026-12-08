@@ -33,7 +33,7 @@ export const HIGHLIGHT_COLORS = [
   { key: "red", label: "Red", swatch: "#fecaca" },
 ];
 
-const PALETTE_WIDTH = 344;
+const PALETTE_WIDTH = 444;
 
 // Shared highlighter for HTML articles (the Markdown path goes through
 // rehype-highlight with the same language subset).
@@ -175,6 +175,74 @@ const paintHighlights = (root, stored) => {
   });
 };
 
+// ---------------------------------------------------------------------------
+// Persistent inline formatting (selected text only)
+// ---------------------------------------------------------------------------
+// Saved as character ranges, exactly like highlights. Wrapping text in an
+// element never changes its character length, so the stored offsets stay valid
+// across reloads, resizes and viewport changes.
+
+const FORMAT_PROPS = new Set(["bold", "italic", "size"]);
+
+const normalizeFormats = (stored) => {
+  const list = Array.isArray(stored) ? stored : [];
+  const out = [];
+  list.forEach((entry) => {
+    if (!entry || typeof entry !== "object") return;
+    const start = Math.floor(Number(entry.start));
+    const end = Math.floor(Number(entry.end));
+    const prop = String(entry.prop || "");
+    if (
+      !FORMAT_PROPS.has(prop) ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      end <= start
+    ) {
+      return;
+    }
+    if (prop === "size") {
+      if (!FORMAT_SIZE_STYLES[entry.value]) return;
+      out.push({ start, end, prop, value: entry.value });
+    } else {
+      out.push({ start, end, prop });
+    }
+  });
+  return out;
+};
+
+const applyFormatsToDom = (root, list) => {
+  if (!root) return;
+  // Unwrap the previous pass first so re-applying never compounds sizes or
+  // stacks duplicate bold/italic wrappers.
+  root.querySelectorAll("[data-format]").forEach((el) => {
+    const parent = el.parentNode;
+    if (!parent) return;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    el.remove();
+  });
+
+  list.forEach((entry) => {
+    const range = rangeFromOffsets(root, entry.start, entry.end);
+    if (!range) return;
+    const el =
+      entry.prop === "bold"
+        ? document.createElement("strong")
+        : entry.prop === "italic"
+          ? document.createElement("em")
+          : document.createElement("span");
+    if (entry.prop === "size") {
+      el.style.fontSize = FORMAT_SIZE_STYLES[entry.value];
+    }
+    el.setAttribute("data-format", entry.prop);
+    try {
+      el.appendChild(range.extractContents());
+      range.insertNode(el);
+    } catch {
+      // A range that crosses block boundaries can fail to extract; skip it.
+    }
+  });
+};
+
 const clampLeft = (centerX, width) =>
   Math.max(8, Math.min(window.innerWidth - width - 8, centerX - width / 2));
 
@@ -194,6 +262,49 @@ const makeId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
     : `note-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+// Pastel card colours for the new notes UI. Each note picks one (stored on the
+// note so the colour survives reloads and sync).
+const NOTE_COLORS = [
+  { key: "mint", bg: "#ecfdf5", border: "#86efac", dot: "#10b981" },
+  { key: "pink", bg: "#fdf2f8", border: "#fbcfe8", dot: "#db2777" },
+  { key: "amber", bg: "#fffbeb", border: "#fcd34d", dot: "#d97706" },
+  { key: "blue", bg: "#eff6ff", border: "#bfdbfe", dot: "#2563eb" },
+  { key: "purple", bg: "#faf5ff", border: "#ddd6fe", dot: "#7c3aed" },
+  { key: "teal", bg: "#f0fdfa", border: "#99f6e4", dot: "#14b8a6" },
+];
+
+const noteColorFor = (note) => {
+  if (note.color) {
+    const found = NOTE_COLORS.find((c) => c.key === note.color);
+    if (found) return found;
+  }
+  // Stable colour from the note id so it doesn't jump around on reload.
+  const idx =
+    note.id
+      ? [...note.id].reduce((a, c) => a + c.charCodeAt(0), 0) % NOTE_COLORS.length
+      : 0;
+  return NOTE_COLORS[idx];
+};
+
+// Predefined text sizes for notes (px values applied to the rendered body).
+const NOTE_TEXT_SIZES = [14, 16, 18, 20];
+
+// Predefined, relative sizes for selected text. Relative units keep "bigger"
+// working no matter what the article's base font size is.
+const FORMAT_SIZE_STYLES = {
+  sm: "0.85em",
+  md: "1em",
+  lg: "1.15em",
+  xl: "1.3em",
+};
+
+const ARTICLE_FONT_SCALES = [
+  { key: "sm", label: "A−" },
+  { key: "md", label: "A" },
+  { key: "lg", label: "A+" },
+  { key: "xl", label: "A++" },
+];
 
 // A note is anchored to the markdown block it was written on, by the block's
 // source position (`line:column`). That keeps notes in place through reflows,
@@ -229,6 +340,9 @@ const normalizeNotes = (stored) => {
         id: note.id ? String(note.id) : `legacy-${anchor}-${index}`,
         anchor,
         md,
+        color: note.color || null,
+        fontSize: note.fontSize || null,
+        openedAt: note.openedAt || null,
         createdAt: note.createdAt || null,
         updatedAt: note.updatedAt || null,
       };
@@ -239,6 +353,25 @@ const normalizeNotes = (stored) => {
 const anchorFor = (node) => {
   const start = node?.position?.start;
   return start ? `${start.line}:${start.column}` : null;
+};
+
+// The first H1 repeats the page title, and the Agentic AI phase line under it
+// repeats the article metadata already shown in the header. Hide both
+// visually, but keep their text in the DOM so saved highlight offsets and
+// note anchors do not move.
+const PHASE_META_RE = /^Phase\s+\d+[a-z]?\s*·\s*Part\s+\d+/i;
+
+const leadingText = (node) => {
+  if (!node) return "";
+  if (typeof node.value === "string") return node.value;
+  return (node.children || []).map(leadingText).join("");
+};
+
+const isLeadingDuplicate = (node, tag) => {
+  const start = node?.position?.start;
+  if (!start || start.line > 8) return false;
+  if (String(tag).toLowerCase() === "h1") return true;
+  return PHASE_META_RE.test(leadingText(node).trim());
 };
 
 // Editor-style code block: always dark, never wraps mid-token, with a
@@ -351,25 +484,45 @@ const NOTE_MARKDOWN_COMPONENTS = {
   hr: () => <hr className="my-2.5 border-black/[0.08] dark:border-white/10" />,
 };
 
-const NoteMarkdown = ({ children }) => (
-  <div className="text-[15px] leading-[1.55] text-slate-800 dark:text-slate-100">
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkColorText]}
-      rehypePlugins={[[rehypeHighlight, { detect: false, languages: common }]]}
-      urlTransform={(url) => url}
-      components={NOTE_MARKDOWN_COMPONENTS}
+// Note body rendered with an optional text size (predefined px values).
+const NoteBody = ({ children, fontSize }) => {
+  const size = NOTE_TEXT_SIZES.includes(fontSize) ? `${fontSize}px` : "16px";
+  return (
+    <div
+      className="text-[15px] leading-[1.55] text-slate-800 dark:text-slate-100"
+      style={{ fontSize: size }}
     >
-      {children}
-    </ReactMarkdown>
-  </div>
-);
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkColorText]}
+        rehypePlugins={[[rehypeHighlight, { detect: false, languages: common }]]}
+        urlTransform={(url) => url}
+        components={NOTE_MARKDOWN_COMPONENTS}
+      >
+        {children}
+      </ReactMarkdown>
+    </div>
+  );
+};
+
+// First meaningful line of a note becomes its card title.
+const noteTitleFor = (md) => {
+  if (!md) return "";
+  const firstLine = md.split("\n")[0].trim().replace(/^[#*\s]+/, "").trim();
+  return firstLine.length > 40 ? firstLine.slice(0, 40) + "…" : firstLine;
+};
 
 function NoteCard({ note }) {
   const { status, statusLabel, saveNote, deleteNote } = useContext(NotesContext);
   const [editing, setEditing] = useState(!note.md);
   const [draft, setDraft] = useState(note.md || "");
+  const [colorKey, setColorKey] = useState(note.color || null);
+  const [fontSize, setFontSize] = useState(note.fontSize || null);
   const textareaRef = useRef(null);
   const lastMd = useRef(note.md || "");
+  const color = useMemo(() => noteColorFor({ ...note, color: colorKey }), [
+    note,
+    colorKey,
+  ]);
 
   useEffect(() => {
     if (!note.md) setEditing(true);
@@ -379,6 +532,8 @@ function NoteCard({ note }) {
     if (lastMd.current === (note.md || "")) return;
     lastMd.current = note.md || "";
     setDraft(note.md || "");
+    setColorKey(note.color || null);
+    setFontSize(note.fontSize || null);
   }, [note.md]);
 
   useEffect(() => {
@@ -387,10 +542,21 @@ function NoteCard({ note }) {
     return () => window.clearTimeout(timer);
   }, [editing]);
 
+  // Mark the note as opened so the "last opened" timestamp updates.
+  const markOpened = useCallback(() => {
+    if (!note.openedAt) {
+      saveNote(note.id, note.md, { openedAt: new Date().toISOString() });
+    }
+  }, [note, saveNote]);
+
   const save = () => {
     const text = draft.trim();
     if (!text) return;
-    saveNote(note.id, text);
+    saveNote(
+      note.id,
+      text,
+      { color: colorKey || undefined, fontSize: fontSize || undefined },
+    );
     setEditing(false);
   };
 
@@ -400,7 +566,28 @@ function NoteCard({ note }) {
       return;
     }
     setDraft(note.md);
+    setColorKey(note.color || null);
+    setFontSize(note.fontSize || null);
     setEditing(false);
+  };
+
+  // Wrap the current textarea selection with markdown delimiters (bold or
+  // italic). Falls back to appending at the caret when nothing is selected.
+  const formatSelection = (wrap) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const value = ta.value;
+    const before = value.slice(0, start);
+    const selected = value.slice(start, end) || "text";
+    const after = value.slice(end);
+    const next = before + wrap + selected + wrap + after;
+    ta.value = next;
+    ta.selectionStart = start;
+    ta.selectionEnd = start + wrap.length + selected.length + wrap.length;
+    ta.focus();
+    setDraft(next);
   };
 
   const statusText =
@@ -414,49 +601,81 @@ function NoteCard({ note }) {
       ? "Too large to sync"
       : "Saved on this device";
 
+  const openedLabel = note.openedAt
+    ? new Date(note.openedAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+
   return (
     <div
       data-note-ui="true"
       data-note-card="true"
-      className="font-ios overflow-hidden rounded-[20px] border border-black/[0.06] bg-white/85 shadow-[0_10px_40px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-slate-800/80 dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
+      className="font-ios overflow-hidden rounded-[24px] border border-[1px] shadow-lg transition-all duration-200"
+      style={{
+        borderColor: color.border,
+        backgroundColor: color.bg,
+      }}
     >
-      <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-        <span className="flex items-center gap-2">
+      <div
+        className="flex items-center justify-between gap-2 px-3 pt-2 pb-1"
+        onClick={markOpened}
+      >
+        <div className="flex items-center gap-1.5">
           <span
             aria-hidden="true"
-            className="flex h-[22px] w-[22px] items-center justify-center rounded-[7px] bg-[#FFCC00] text-[11px] leading-none text-slate-900 shadow-sm"
+            className="flex h-6 w-6 items-center justify-center rounded-[8px] text-[12px] shadow-sm"
+            style={{
+              backgroundColor: color.dot,
+              color: color.key === "amber" ? "#ffffff" : "#111827",
+            }}
           >
             ✎
           </span>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
-            Note
+          <span className="text-[14px] font-bold tracking-tight text-slate-900 dark:text-slate-900">
+            {noteTitleFor(draft || note.md) || "Note"}
           </span>
-        </span>
+        </div>
         <div className="flex items-center gap-1">
-          {!editing && note.md && (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              title="Edit note"
-              aria-label="Edit note"
-              className="rounded-full px-2.5 py-1 text-[13px] font-medium text-[#007AFF] transition hover:bg-black/[0.04] active:scale-95 dark:text-[#0A84FF] dark:hover:bg-white/[0.08]"
-            >
-              Edit
-            </button>
+          {!editing && (
+            <>
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                title="Edit note"
+                aria-label="Edit note"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-sm transition hover:scale-105 active:scale-95 dark:bg-slate-800/90 dark:text-slate-300"
+              >
+                <span aria-hidden="true" className="text-[12px]">✎</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteNote(note.id)}
+                title="Delete note"
+                aria-label="Delete note"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm transition hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:bg-slate-800/90 dark:text-rose-400"
+              >
+                <span aria-hidden="true" className="text-[12px]">✕</span>
+              </button>
+            </>
           )}
           <button
             type="button"
-            onClick={() => deleteNote(note.id)}
-            title="Delete note"
-            aria-label="Delete note"
-            className="rounded-full px-2.5 py-1 text-[13px] font-medium text-[#FF3B30] transition hover:bg-[#FF3B30]/10 active:scale-95 dark:text-[#FF453A]"
+            onClick={() => setEditing(true)}
+            title="Add note"
+            aria-label="Add note"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#7c3aed] text-white shadow-sm transition hover:bg-[#6d28d9] active:scale-95"
+            style={{ boxShadow: "0 4px 10px rgba(124, 58, 237, 0.35)" }}
           >
-            Delete
+            <span aria-hidden="true" className="text-[14px] leading-none">+</span>
           </button>
         </div>
       </div>
 
-      <div className="px-4 pb-2 pt-1">
+      <div className="px-3 pb-2 pt-1">
         {editing ? (
           <>
             <textarea
@@ -474,52 +693,48 @@ function NoteCard({ note }) {
                 }
               }}
               rows={4}
-              placeholder="Write a note… Markdown works."
-              className="w-full resize-y rounded-[14px] border-0 bg-slate-100/90 px-3.5 py-2.5 text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/60 dark:bg-black/30 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:ring-[#0A84FF]/70"
+              placeholder="Write a note…"
+              className="w-full resize-y border-0 bg-white/60 px-3 py-2.5 text-[14px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 dark:bg-black/30 dark:text-slate-50 dark:placeholder:text-slate-500"
             />
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <span className="hidden text-[11px] text-slate-400 dark:text-slate-500 sm:inline">
-                Markdown · ⌘↵ to save
-              </span>
-              <div className="ml-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={cancel}
-                  className="rounded-full bg-slate-100 px-4 py-1.5 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-200/80 active:scale-95 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/[0.16]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={save}
-                  disabled={!draft.trim()}
-                  className="rounded-full bg-[#007AFF] px-4 py-1.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#0071EB] active:scale-95 disabled:opacity-40 dark:bg-[#0A84FF] dark:hover:bg-[#409CFF]"
-                >
-                  Save
-                </button>
-              </div>
+            <div className="mt-1.5 flex items-center justify-end gap-1.5 px-1">
+              <button
+                type="button"
+                onClick={cancel}
+                className="flex h-7 items-center rounded-full border border-transparent bg-transparent px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                disabled={!draft.trim()}
+                className="flex h-7 items-center justify-center rounded-full bg-[#7c3aed] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#6d28d9] active:scale-95 disabled:opacity-40"
+              >
+                Save
+              </button>
             </div>
           </>
         ) : (
-          <NoteMarkdown>{note.md}</NoteMarkdown>
+          <NoteBody fontSize={fontSize || note.fontSize}>
+            {draft || note.md}
+          </NoteBody>
         )}
       </div>
 
       <div
-        className="flex items-center gap-1.5 px-4 pb-3 pt-0.5 text-[11px] text-slate-400 dark:text-slate-500"
+        className="flex items-center gap-2 px-4 pb-3 pt-1"
         title={statusLabel}
       >
         <span
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${
-            status === "synced"
-              ? "bg-[#34C759]"
-              : status === "full"
-              ? "bg-[#FF3B30]"
-              : "bg-[#FF9500]"
-          }`}
-        />
-        {statusText}
+          className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400"
+        >
+          <span aria-hidden="true">⌚</span>
+          {openedLabel ? `last opened ${openedLabel}` : "new note"}
+        </span>
+        <div className="ml-auto h-1 w-px bg-slate-300 dark:bg-slate-700" />
+        <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+          Tap to edit
+        </span>
       </div>
     </div>
   );
@@ -541,13 +756,23 @@ function NoteSlot({ anchor }) {
   );
 }
 
-const blockWithNotes = (Tag, className, { noteInside = false } = {}) => {
+const blockWithNotes = (
+  Tag,
+  className,
+  { noteInside = false, hideLeading = false } = {}
+) => {
   const Block = ({ children, node }) => {
     const anchor = anchorFor(node);
     const slot = anchor ? <NoteSlot anchor={anchor} /> : null;
+    const hidden = hideLeading && isLeadingDuplicate(node, Tag);
+    const blockProps = {
+      className,
+      "data-note-anchor": anchor || undefined,
+      ...(hidden ? { hidden: true, "aria-hidden": "true" } : {}),
+    };
     if (noteInside) {
       return (
-        <Tag className={className} data-note-anchor={anchor || undefined}>
+        <Tag {...blockProps}>
           {children}
           {slot}
         </Tag>
@@ -555,9 +780,7 @@ const blockWithNotes = (Tag, className, { noteInside = false } = {}) => {
     }
     return (
       <>
-        <Tag className={className} data-note-anchor={anchor || undefined}>
-          {children}
-        </Tag>
+        <Tag {...blockProps}>{children}</Tag>
         {slot}
       </>
     );
@@ -582,7 +805,8 @@ const preWithNotes = ({ children, node }) => {
 const ARTICLE_BLOCKS = {
   h1: blockWithNotes(
     "h1",
-    "mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white"
+    "mt-8 mb-3 font-sans text-3xl font-bold text-slate-900 dark:text-white",
+    { hideLeading: true }
   ),
   h2: blockWithNotes(
     "h2",
@@ -596,7 +820,9 @@ const ARTICLE_BLOCKS = {
     "h4",
     "mt-5 mb-2 font-sans text-lg font-semibold text-slate-900 dark:text-white"
   ),
-  p: blockWithNotes("p", "my-3 break-words whitespace-normal"),
+  p: blockWithNotes("p", "my-3 break-words whitespace-normal", {
+    hideLeading: true,
+  }),
   ul: blockWithNotes("ul", "my-3 list-disc space-y-1 pl-6"),
   ol: blockWithNotes("ol", "my-3 list-decimal space-y-1 pl-6"),
   li: ({ children }) => (
@@ -814,31 +1040,46 @@ function buildHtmlTree(html, images) {
   let idx = 0;
   const doc = new DOMParser().parseFromString(html, "text/html");
 
-  const pushBlock = (node) => {
+  const pushBlock = (node, target = out, hidden = false) => {
     const anchor = `b${idx++}`;
     anchors.add(anchor);
     const converted = convertHtmlNode(node, images, false);
-    out.push(
+    target.push(
       React.isValidElement(converted)
         ? React.cloneElement(converted, {
             key: `blk-${anchor}`,
             "data-note-anchor": anchor,
+            ...(hidden ? { hidden: true, "aria-hidden": "true" } : {}),
           })
         : converted
     );
-    out.push(<NoteSlot key={`slot-${anchor}`} anchor={anchor} />);
+    target.push(<NoteSlot key={`slot-${anchor}`} anchor={anchor} />);
   };
 
-  const walkTop = (node) => {
-    Array.from(node.childNodes).forEach((child) => {
+  let leadingBlocks = 0;
+
+  const walkTop = (node, target = out) => {
+    const children = Array.from(node.childNodes);
+    for (let i = 0; i < children.length; i += 1) {
+      const child = children[i];
       if (child.nodeType === 3) {
-        if ((child.nodeValue || "").trim()) out.push(child.nodeValue);
-        return;
+        if ((child.nodeValue || "").trim()) target.push(child.nodeValue);
+        continue;
       }
-      if (child.nodeType !== 1) return;
-      if (HTML_TOP_BLOCKS.has(child.tagName)) pushBlock(child);
-      else walkTop(child);
-    });
+      if (child.nodeType !== 1) continue;
+
+      if (HTML_TOP_BLOCKS.has(child.tagName)) {
+        const order = leadingBlocks++;
+        const duplicateTitle = order === 0 && child.tagName === "H1";
+        const duplicatePhase =
+          order === 1 &&
+          child.tagName === "P" &&
+          PHASE_META_RE.test((child.textContent || "").trim());
+        pushBlock(child, target, duplicateTitle || duplicatePhase);
+      } else {
+        walkTop(child, target);
+      }
+    }
   };
 
   walkTop(doc.body);
@@ -869,6 +1110,18 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
   const highlightsRef = useRef(highlights);
   highlightsRef.current = highlights;
 
+  // Persistent selected-text formatting (bold / italic / size), stored as the
+  // same kind of character ranges as highlights.
+  const [formats, setFormats] = useSyncedAnnotation(
+    "format",
+    storageKey || "",
+    []
+  );
+  const formatList = useMemo(() => normalizeFormats(formats), [formats]);
+  const formatsRef = useRef(formatList);
+  formatsRef.current = formatList;
+  const appliedFormatsRef = useRef({ sig: "", content: null });
+
   const [notes, setNotes, notesStatus] = useSyncedAnnotation(
     "notes",
     storageKey || "",
@@ -897,14 +1150,105 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
   const [popover, setPopover] = useState(null);
   const [menu, setMenu] = useState(null);
   const [activeColor, setActiveColor] = useState("yellow");
+  const [articleFontScale, setArticleFontScale] = useState("md");
   const supported = supportsHighlights();
 
+  // Apply + persist the format list, then keep the selection so Bold, Italic
+  // and the size presets can be chained.
+  const commitFormats = (next) => {
+    const normalized = normalizeFormats(next);
+    applyFormatsToDom(contentRef.current, normalized);
+    appliedFormatsRef.current = {
+      sig: JSON.stringify(normalized),
+      content,
+    };
+    formatsRef.current = normalized;
+    setFormats(normalized);
+    return normalized;
+  };
+
+  const restoreFormatSelection = (start, end) => {
+    const range = rangeFromOffsets(contentRef.current, start, end);
+    const selection = window.getSelection();
+    if (!range || !selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  // Toggle bold/italic on the current article-body selection.
+  const formatArticleSelection = (tag) => {
+    const prop = tag === "em" ? "italic" : "bold";
+    const root = contentRef.current;
+    if (!root) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+      return;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return;
+    const offsets = offsetsFromRange(root, range);
+    if (!offsets) return;
+    const list = formatsRef.current;
+    const covered = list.some(
+      (entry) =>
+        entry.prop === prop &&
+        entry.start <= offsets.start &&
+        entry.end >= offsets.end
+    );
+    const next = list.filter(
+      (entry) =>
+        entry.prop !== prop ||
+        !(offsets.start < entry.end && offsets.end > entry.start)
+    );
+    if (!covered) next.push({ ...offsets, prop });
+    commitFormats(next);
+    restoreFormatSelection(offsets.start, offsets.end);
+  };
+
+  // Resize only the selected text, persisted with the format annotation.
+  const applyArticleFontScale = (preset) => {
+    const root = contentRef.current;
+    if (!root) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+      return;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return;
+    const offsets = offsetsFromRange(root, range);
+    if (!offsets) return;
+    const list = formatsRef.current;
+    const covered = list.some(
+      (entry) =>
+        entry.prop === "size" &&
+        entry.value === preset.key &&
+        entry.start <= offsets.start &&
+        entry.end >= offsets.end
+    );
+    const next = list.filter(
+      (entry) =>
+        entry.prop !== "size" ||
+        !(offsets.start < entry.end && offsets.end > entry.start)
+    );
+    if (!covered) next.push({ ...offsets, prop: "size", value: preset.key });
+    commitFormats(next);
+    setArticleFontScale(covered ? "md" : preset.key);
+    restoreFormatSelection(offsets.start, offsets.end);
+  };
+
   const saveNote = useCallback(
-    (id, md) => {
+    (id, md, opts = {}) => {
       const now = new Date().toISOString();
       setNotes((previous) =>
         normalizeNotes(previous).map((note) =>
-          note.id === id ? { ...note, md, updatedAt: now } : note
+          note.id === id
+            ? {
+                ...note,
+                md,
+                updatedAt: now,
+                ...(opts.openedAt ? { openedAt: opts.openedAt } : {}),
+                ...(opts.color !== undefined ? { color: opts.color } : {}),
+                ...(opts.fontSize !== undefined ? { fontSize: opts.fontSize } : {}),
+              }
+            : note
         )
       );
     },
@@ -1064,6 +1408,16 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
   useEffect(() => {
     const root = contentRef.current;
     if (!root) return;
+    const sig = JSON.stringify(formatList);
+    const applied = appliedFormatsRef.current;
+    if (applied.sig === sig && applied.content === content) return;
+    applyFormatsToDom(root, formatList);
+    appliedFormatsRef.current = { sig, content };
+  }, [formatList, content, htmlData]);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
     paintHighlights(root, highlights);
   }, [highlights, content, notes]);
 
@@ -1113,6 +1467,13 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       return;
     }
     const existing = findEntryContaining(highlightsRef.current, offsets.start, offsets.end);
+    const sizeEntry = formatsRef.current.find(
+      (entry) =>
+        entry.prop === "size" &&
+        entry.start <= offsets.start &&
+        entry.end >= offsets.end
+    );
+    setArticleFontScale(sizeEntry?.value || "md");
     setPopover({
       start: offsets.start,
       end: offsets.end,
@@ -1313,7 +1674,7 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
         <div
           ref={popoverRef}
           role="toolbar"
-          aria-label="Highlight selected text"
+          aria-label="Highlight, bold, italic and text size"
           onMouseDown={(event) => event.preventDefault()}
           style={{
             top: paletteTop,
@@ -1321,9 +1682,9 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
             width: PALETTE_WIDTH,
             maxWidth: "calc(100vw - 16px)",
           }}
-          className="font-ios fixed z-[60] flex items-center gap-1 rounded-full border border-black/[0.06] bg-white/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.16)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-slate-800/85 dark:shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+          className="font-ios fixed z-[60] flex items-center gap-1.5 overflow-x-auto rounded-full border border-black/[0.06] bg-white/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.16)] backdrop-blur-xl backdrop-saturate-150 [scrollbar-width:none] dark:border-white/10 dark:bg-slate-800/85 dark:shadow-[0_12px_40px_rgba(0,0,0,0.5)] [&::-webkit-scrollbar]:hidden"
         >
-          <div className="flex flex-1 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-[3px]">
             {HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.key}
@@ -1331,7 +1692,7 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
                 title={`${color.label} highlight`}
                 aria-label={`${color.label} highlight`}
                 onClick={() => applyColor(color.key)}
-                className={`h-6 w-6 shrink-0 rounded-full border border-black/10 transition-transform hover:scale-110 sm:h-7 sm:w-7 ${
+                className={`h-[22px] w-[22px] shrink-0 rounded-full border border-black/10 transition-transform hover:scale-110 ${
                   popover.color === color.key
                     ? "ring-2 ring-slate-400 ring-offset-1 dark:ring-slate-500 dark:ring-offset-slate-900"
                     : ""
@@ -1340,16 +1701,54 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
               />
             ))}
           </div>
-          <span className="h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
+          <span className="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
           <button
             type="button"
             title="Remove highlight"
             aria-label="Remove highlight"
             onClick={() => applyColor("eraser")}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[13px] text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             ⌫
           </button>
+          <span className="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
+          <button
+            type="button"
+            title="Bold"
+            aria-label="Bold"
+            onClick={() => formatArticleSelection("strong")}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold text-slate-700 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            B
+          </button>
+          <button
+            type="button"
+            title="Italic"
+            aria-label="Italic"
+            onClick={() => formatArticleSelection("em")}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] italic text-slate-700 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            I
+          </button>
+          <span className="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
+          <div className="flex shrink-0 items-center gap-0.5">
+            {ARTICLE_FONT_SCALES.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                title={`Selected text size ${preset.label}`}
+                aria-label={`Selected text size ${preset.label}`}
+                onClick={() => applyArticleFontScale(preset)}
+                className={`flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold transition ${
+                  articleFontScale === preset.key
+                    ? "bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-900"
+                    : "text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

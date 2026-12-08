@@ -197,6 +197,34 @@
   font-size: inherit;
 }
 
+/* Article body: no scrollbars, clean flow */
+.markdown-body {
+  overflow: hidden;
+  scrollbar-width: none;
+}
+.markdown-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* Minimal reader notes UI */
+[data-note-card] {
+  border-radius: 14px;
+  overflow: hidden;
+}
+[data-note-card] > div:first-child {
+  padding: 10px 12px 8px !important;
+}
+[data-note-card] > div:nth-child(2) {
+  padding: 8px 12px 4px !important;
+}
+[data-note-card] > div:last-child {
+  padding: 6px 12px 10px !important;
+}
+[data-note-card] text-slate-800,
+[data-note-card] .dark .text-slate-100 {
+  color: inherit;
+}
+
 /* Multi-color article highlights (CSS Custom Highlight API). */
 ::highlight(hl-yellow) {
   background-color: #fde68a;
@@ -305,3 +333,51 @@
 .dark .markdown-body .ink-indigo { color: #818cf8; }
 .dark .markdown-body .ink-lime { color: #a3e635; }
 .dark .markdown-body .ink-rose { color: #fb7185; }
+
+/* ------------------------------------------------------------------ */
+/* New notes UI — colourful pastel cards (sticky-note style)           */
+/* ------------------------------------------------------------------ */
+
+[data-note-card] {
+  border-radius: 1.5rem;
+}
+
+/* Card header: title + small pencil icon */
+[data-note-card] > div:first-child {
+  /* header padding handled inline */
+}
+
+/* Card body: note text */
+[data-note-card] > div:nth-child(2) {
+  /* body padding handled inline */
+}
+
+/* Card footer: timestamp + actions */
+[data-note-card] > div:last-child {
+  /* footer padding handled inline */
+}
+
+/* Subtle lift on hover for saved (non-editing) cards */
+[data-note-card]:not([data-editing]) {
+  cursor: pointer;
+}
+
+/* Ensure the markdown body inside a note uses the card text colour */
+[data-note-card] .text-slate-800,
+[data-note-card] .dark .text-slate-100 {
+  color: inherit;
+}
+
+/* Note edit toolbar buttons */
+[data-note-card] button[title="Bold"],
+[data-note-card] button[title="Italic"] {
+  font-feature-settings: "liga" 0;
+}
+
+/* Colour swatches — applied inline via style, mirrored here for dark mode */
+.note-dot-mint { --note-dot: #10b981; }
+.note-dot-pink { --note-dot: #db2777; }
+.note-dot-amber { --note-dot: #d97706; }
+.note-dot-blue { --note-dot: #2563eb; }
+.note-dot-purple { --note-dot: #7c3aed; }
+.note-dot-teal { --note-dot: #14b8a6; }

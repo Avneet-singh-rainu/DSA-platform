@@ -9,6 +9,7 @@ const PREFIX = {
   highlight: "eatcode-highlights:",
   notes: "eatcode-notes:",
   progress: "eatcode-progress:",
+  format: "eatcode-formats:",
 };
 
 export const annotationKey = (kind, topicId) =>
