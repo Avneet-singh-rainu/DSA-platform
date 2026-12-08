@@ -2,6 +2,22 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ArticleView from "./ArticleView";
 import useBookmarks from "../hooks/useBookmarks";
+import fetchUserByid from "../utils/fetchUserById";
+
+function getStoredUser() {
+  try {
+    const raw = sessionStorage.getItem("user");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed[0] : parsed;
+  } catch {
+    return null;
+  }
+}
+
+// ArticleView announces a completion toggle so the sidebar tick updates without
+// a refetch. Name kept in one place for both sides.
+const COMPLETED_EVENT = "eatcode:completed";
 
 // Docs layout for article tracks: organised, collapsible topic sidebar + article.
 // groups: [{ name, items: [{...article}] }]
@@ -27,6 +43,7 @@ const TrackDocs = ({ groups = [] }) => {
   const [selectedId, setSelectedId] = useState(null);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [completedIds, setCompletedIds] = useState(() => new Set());
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try {
       const saved = Number(localStorage.getItem("eatcode-docs-sidebar-width"));
@@ -74,6 +91,42 @@ const TrackDocs = ({ groups = [] }) => {
     const onResize = () => setSidebarWidth((width) => clampWidth(width));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Completed guides mirror the article header tick: the same completion rows
+  // the dashboard and solved filter use, loaded once per track page.
+  useEffect(() => {
+    const stored = getStoredUser();
+    const uid = stored?._id || stored?.id;
+    if (!uid) {
+      setCompletedIds(new Set());
+      return undefined;
+    }
+    let cancelled = false;
+    fetchUserByid(uid)
+      .then((user) => {
+        if (cancelled || !user) return;
+        setCompletedIds(new Set((user.completed || []).map((c) => c.questionId)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onCompleted = (event) => {
+      const id = event.detail?.id;
+      if (!id) return;
+      setCompletedIds((previous) => {
+        const next = new Set(previous);
+        if (event.detail?.done) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+    };
+    window.addEventListener(COMPLETED_EVENT, onCompleted);
+    return () => window.removeEventListener(COMPLETED_EVENT, onCompleted);
   }, []);
 
   const selected =
@@ -157,10 +210,10 @@ const TrackDocs = ({ groups = [] }) => {
       <div className="shrink-0 border-b border-slate-200/80 px-3 pb-2.5 pt-3 dark:border-slate-800">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-[0.9375rem] font-semibold tracking-tight text-slate-900 dark:text-white">
               Guides
             </h2>
-            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[0.75rem] font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {all.length}
             </span>
           </div>
@@ -202,7 +255,7 @@ const TrackDocs = ({ groups = [] }) => {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search guides..."
-            className="w-full rounded-full border border-transparent bg-slate-100 py-2 pl-9 pr-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className="w-full rounded-full border border-transparent bg-slate-100 py-2 pl-9 pr-3 text-[0.9375rem] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-400"
           />
         </div>
       </div>
@@ -224,12 +277,12 @@ const TrackDocs = ({ groups = [] }) => {
                   type="button"
                   onClick={() => toggleGroup(group.name)}
                   aria-expanded={expanded}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-bold uppercase tracking-[0.1em] text-slate-500 transition hover:bg-slate-100/80 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.875rem] font-medium tracking-normal text-slate-600 transition hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white"
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
                       aria-hidden="true"
-                      className={`inline-block shrink-0 text-[10px] leading-none text-slate-400 transition-transform duration-200 dark:text-slate-500 ${
+                      className={`inline-block shrink-0 text-[0.625rem] leading-none text-slate-400 transition-transform duration-200 dark:text-slate-500 ${
                         expanded ? "rotate-90" : ""
                       }`}
                     >
@@ -237,7 +290,7 @@ const TrackDocs = ({ groups = [] }) => {
                     </span>
                     <span className="min-w-0 break-words">{group.name}</span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+                  <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[0.75rem] font-medium tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                     {group.items.length}
                   </span>
                 </button>
@@ -248,6 +301,7 @@ const TrackDocs = ({ groups = [] }) => {
                       const id = item._id || item.id;
                       const active = (selected._id || selected.id) === id;
                       const saved = isBookmarked(id);
+                      const done = completedIds.has(id);
                       return (
                         <div
                           key={id}
@@ -267,14 +321,14 @@ const TrackDocs = ({ groups = [] }) => {
                             type="button"
                             onClick={() => choose(id)}
                             aria-current={active ? "page" : undefined}
-                            className={`flex min-w-0 flex-1 items-baseline gap-2 rounded-lg px-2.5 py-[7px] text-left text-[14px] leading-snug ${
+                            className={`flex min-w-0 flex-1 items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-[0.9375rem] leading-snug ${
                               active
-                                ? "font-semibold text-emerald-900 dark:text-emerald-200"
-                                : "font-medium text-slate-600 dark:text-slate-300"
+                                ? "font-medium text-emerald-900 dark:text-emerald-200"
+                                : "font-normal text-slate-700 dark:text-slate-200"
                             }`}
                           >
                             {group.items.length > 1 && (
-                              <span className="w-4 shrink-0 text-right text-[12px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                              <span className="min-w-4 shrink-0 text-right text-[0.75rem] font-medium tabular-nums text-slate-500 dark:text-slate-400">
                                 {index + 1}.
                               </span>
                             )}
@@ -282,13 +336,22 @@ const TrackDocs = ({ groups = [] }) => {
                               {item.title}
                             </span>
                           </button>
+                          {done && (
+                            <span
+                              title="Completed"
+                              aria-label="Completed"
+                              className="ml-1 shrink-0 self-center text-[0.875rem] font-semibold leading-none text-emerald-600 dark:text-emerald-400"
+                            >
+                              ✓
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleArticleBookmark(id)}
                             title={saved ? "Remove bookmark" : "Bookmark this guide"}
                             aria-label={saved ? "Remove bookmark" : "Bookmark this guide"}
                             aria-pressed={saved}
-                            className={`mr-1 shrink-0 self-center rounded-md p-1.5 text-[15px] leading-none transition ${
+                            className={`mr-1 shrink-0 self-center rounded-md p-1.5 text-[0.9375rem] leading-none transition ${
                               saved
                                 ? "text-amber-500 opacity-100 hover:text-amber-600"
                                 : "text-slate-300 opacity-40 hover:text-amber-500 focus:opacity-100 group-hover:opacity-100 dark:text-slate-600 dark:hover:text-amber-400 lg:opacity-0 lg:group-hover:opacity-100"

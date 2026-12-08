@@ -452,3 +452,64 @@ articles, HTML/TipTap articles, and reader notes):
 - PR #16 (`fix/selection-format-junk` → `master`): 3 files, +168/−18, **MERGEABLE / CLEAN**.
 - Branch commit contains the algorithm change, the overlap trimming, the DOM-rebuild re-apply guard, the Tx action and these docs entries.
 - Local `client/build` rebuilt to `index-CfEUyOUC.js` (ignored, not committed), verified to contain the new "Clear formatting" action.
+
+## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
+
+### What was done
+
+- `TrackDocs.jsx` typography converted from px to rem so the `/settings` text-size preset scales it:
+  - sidebar heading `text-[15px]` → `text-[0.9375rem]`, count badge `text-[11px]` → `text-[0.75rem]`;
+  - search input `text-[15px]` → `text-[0.9375rem]`;
+  - group header `text-[13px]` → `text-[0.875rem]`; chevron `text-[10px]` → `text-[0.625rem]`; group count `text-[11px]` → `text-[0.75rem]`;
+  - guide title `text-[14px]` → `text-[0.9375rem]`, index `text-[12px]` → `text-[0.75rem]`, bookmark `text-[15px]` → `text-[0.9375rem]`.
+- Contrast/legibility: group header `text-slate-600`/`slate-300` (was `slate-500`/`slate-400`), inactive guide `text-slate-700`/`slate-200` (was `slate-600`/`slate-300`), numbers and counts darkened, search placeholder `slate-500`/`slate-400`, row padding `py-[7px]` → `py-2`, index column `w-4` → `min-w-4`.
+- Group headers (`font-bold uppercase tracking-[0.1em]`) changed to `font-medium tracking-normal`; active guide uses `font-medium` + emerald colour/background/rail instead of `font-semibold`.
+- Completed state in the sidebar:
+  - `getStoredUser()` helper + `completedIds` state;
+  - mount effect resolves the signed-in user (`fetchUserByid`) and stores `completed.map(c => c.questionId)` in a `Set`;
+  - `eatcode:completed` window listener adds/removes an id when the article header tick is toggled;
+  - each completed guide renders a `✓` (`text-emerald-600` / `slate` dark variant) before the bookmark star.
+- `ArticleView.jsx`: `toggleDone` dispatches `window.dispatchEvent(new CustomEvent("eatcode:completed", { detail: { id: key, done } }))` on success and on rollback, so the menu updates without refetching.
+
+### Verification
+
+- `npm run build` passes.
+- No in-browser testing; owner verifies by changing Settings → Text size and watching the guide sidebar, and by marking an article done from its header.
+
+### Files changed
+
+- `client/src/components/TrackDocs.jsx`
+- `client/src/components/ArticleView.jsx`
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #17 (`feat/sidebar-legibility-completed` → `master`): 4 files, +128/−11, **MERGEABLE / CLEAN**.
+- `origin/master` merged after PR #16 landed; `SUMMARY.md` / `CODE_SUMMARY.md` tail conflicts resolved by keeping both sections, build files taken from master so no bundle churn enters the diff.
+- Local `client/build` rebuilt from the merged tree for preview only.
+
+### Settings expansion — Reading, Behaviour, Guide sidebar
+
+#### What was added
+
+- `client/src/hooks/useReaderSettings.js` (new): per-device preferences with an attribute-based application layer.
+  - Fields: `readingFont` (`serif|sans`), `readingWidth` (`full|comfortable|narrow`), `lineSpacing` (`tight|normal|relaxed`), `codeWrap` (bool), `reduceMotion` (bool), `autoComplete` (bool).
+  - Storage keys `eatcode-reading-font`, `eatcode-reading-width`, `eatcode-line-spacing`, `eatcode-code-wrap`, `eatcode-reduce-motion`, `eatcode-auto-complete`; applied as `data-reading-font` etc. on `<html>` (all except `autoComplete`, which has no attribute).
+  - `readReaderSettings`, `applyReaderSettings`, `useReaderSettings`, `SIDEBAR_STATE_KEY`, `SIDEBAR_WIDTH_KEY`, `DEFAULT_SIDEBAR_WIDTH`; writes on change, syncs via `storage` + `eatcode:reader-settings`, equality check prevents feedback loops.
+- `client/index.html`: the pre-paint script now also copies stored reader keys to their `data-*` attributes, so an article never flashes the default typeface/width/spacing.
+- `client/src/index.css`:
+  - `[data-reading-font="sans"] .reader-surface .font-reading` → system sans, zero letter-spacing (scoped to articles).
+  - `[data-reading-width="comfortable|narrow"] .reader-surface .markdown-body` → 44rem / 34rem max-width, auto margins.
+  - `[data-line-spacing="tight|relaxed"] .reader-surface .markdown-body` → 1.55 / 2.
+  - `[data-code-wrap="on"] .reader-surface .markdown-body pre` → `pre-wrap` + `anywhere`.
+  - `[data-reduce-motion="on"] *` → near-zero animation/transition durations, `scroll-behavior: auto`.
+- `client/src/pages/Settings.jsx`: new `Choice` and `Toggle` primitives; sections **Reading** (font, line width, line spacing + live preview), **Behaviour** (auto-mark done, wrap code, reduce motion), **Guide sidebar** (Open/Collapsed via the sidebar’s existing storage key, Reset width).
+- `client/src/components/ArticleView.jsx`:
+  - `setDoneState(next)` as a `useCallback`, shared by `toggleDone`, the `eatcode:completed` event and auto-complete.
+  - Auto-complete effect watches both card and window scroll, requires at least one scroll, latches via `autoDoneRef`, resets on article `key` change.
+  - Article body wrapped in `<div className="reader-surface">` so width/spacing are article-only.
+
+#### Verification
+
+- `npm run build` passes; built CSS contains `data-reading-font`, `data-reading-width`, `data-code-wrap`, `data-reduce-motion`, `reader-surface`; built JS contains the storage keys and the new Settings copy.
+- No in-browser testing per project convention.

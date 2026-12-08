@@ -5,6 +5,7 @@ import MarkdownContent from "./MarkdownContent";
 import DrawingBoard from "./DrawingBoard";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import useBookmarks from "../hooks/useBookmarks";
+import { useReaderSettings } from "../hooks/useReaderSettings";
 import { caretRectAt, textLength, textOffsetAt } from "../utils/textPosition";
 import api from "../utils/authApi";
 import fetchUserByid from "../utils/fetchUserById";
@@ -69,6 +70,9 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
   const storedUid = getStoredUser();
   const myId = storedUid?._id || storedUid?.id;
 
+  const { settings: readerSettings } = useReaderSettings();
+  const autoDoneRef = useRef(false);
+
   // Articles reuse the same completion list as problems, so a finished read
   // shows its tick in the track list and dashboard, and syncs across devices.
   useEffect(() => {
@@ -88,20 +92,83 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     };
   }, [myId, key]);
 
-  const toggleDone = async () => {
+  // Shared by the header tick, the sidebar list and the "auto-mark done when
+  // you reach the end" preference.
+  const setDoneState = useCallback(
+    async (next) => {
+      if (!myId) {
+        navigate("/login");
+        return;
+      }
+      setIsDone(next);
+      try {
+        await api.put(`${API_BASE}/user/${myId}/complete/${key}`);
+        // Keep the track sidebar in sync without refetching the user.
+        window.dispatchEvent(
+          new CustomEvent("eatcode:completed", {
+            detail: { id: key, done: next },
+          })
+        );
+      } catch (e) {
+        setIsDone(!next);
+        window.dispatchEvent(
+          new CustomEvent("eatcode:completed", {
+            detail: { id: key, done: !next },
+          })
+        );
+        if (e.response?.status === 401) navigate("/login");
+      }
+    },
+    [myId, key, navigate]
+  );
+
+  const toggleDone = () => {
     if (!myId) {
       navigate("/login");
       return;
     }
-    const next = !isDone;
-    setIsDone(next);
-    try {
-      await api.put(`${API_BASE}/user/${myId}/complete/${key}`);
-    } catch (e) {
-      setIsDone(!next);
-      if (e.response?.status === 401) navigate("/login");
-    }
+    setDoneState(!isDone);
   };
+
+  // "Mark as done when I reach the end": the article page scrolls with the
+  // window on small screens and inside the card on desktop, so watch both.
+  useEffect(() => {
+    if (!readerSettings.autoComplete || !myId || !key || isDone) {
+      return undefined;
+    }
+    const card = cardRef.current;
+    if (!card) return undefined;
+
+    let scrolled = false;
+    const atEnd = () => {
+      if (card.scrollHeight > card.clientHeight + 8) {
+        return card.scrollTop + card.clientHeight >= card.scrollHeight - 96;
+      }
+      const rect = card.getBoundingClientRect();
+      return rect.bottom <= window.innerHeight + 96;
+    };
+    const check = () => {
+      // Require at least one scroll so short articles opened at the top are not
+      // marked done the moment they render.
+      if (!scrolled || autoDoneRef.current || isDone) return;
+      if (!atEnd()) return;
+      autoDoneRef.current = true;
+      setDoneState(true);
+    };
+    const onScroll = () => {
+      scrolled = true;
+      check();
+    };
+
+    card.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      card.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", check);
+    };
+  }, [readerSettings.autoComplete, myId, key, isDone, setDoneState]);
 
   const images = useMemo(
     () => (data.exampleImages || []).filter(Boolean),
@@ -202,6 +269,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     setMarkerTop(null);
     setMarkerOffscreen(false);
     setResumeReady(false);
+    autoDoneRef.current = false;
   }, [key]);
 
   // Give the reading mark time to settle before offering a jump back, so the
@@ -421,12 +489,14 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       )}
 
       {data.content && (
-        <MarkdownContent
-          content={data.content}
-          images={images}
-          className="mt-2 text-[1.1875rem] sm:text-[1.25rem]"
-          storageKey={key}
-        />
+        <div className="reader-surface">
+          <MarkdownContent
+            content={data.content}
+            images={images}
+            className="mt-2 text-[1.1875rem] sm:text-[1.25rem]"
+            storageKey={key}
+          />
+        </div>
       )}
 
       {trailing.length > 0 && (
