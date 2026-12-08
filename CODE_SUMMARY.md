@@ -446,3 +446,9 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `client/src/components/MarkdownContent.jsx`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #16 (`fix/selection-format-junk` → `master`): 3 files, +168/−18, **MERGEABLE / CLEAN**.
+- Branch commit contains the algorithm change, the overlap trimming, the DOM-rebuild re-apply guard, the Tx action and these docs entries.
+- Local `client/build` rebuilt to `index-CfEUyOUC.js` (ignored, not committed), verified to contain the new "Clear formatting" action.

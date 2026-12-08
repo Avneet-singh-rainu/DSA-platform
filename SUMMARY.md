@@ -362,3 +362,10 @@
 
 - `client/src/components/MarkdownContent.jsx` — segment-based format wrapping, overlap trimming, range clamping, DOM-rebuild recovery, clear-formatting action
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- Opened **PR #16** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
+- Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
+- `client/build` was rebuilt locally after the branch switch so the local preview serves the fixed bundle (`index-CfEUyOUC.js`); it is not part of the PR.
+- Existing annotations do not need migrating: the same stored ranges now render as per-segment formatting instead of relocating copy. The **Tx** palette button clears any that were saved against older text.
