@@ -481,3 +481,9 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/src/components/TrackDocs.jsx`
 - `client/src/components/ArticleView.jsx`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #17 (`feat/sidebar-legibility-completed` → `master`): 4 files, +128/−11, **MERGEABLE / CLEAN**.
+- `origin/master` merged after PR #16 landed; `SUMMARY.md` / `CODE_SUMMARY.md` tail conflicts resolved by keeping both sections, build files taken from master so no bundle churn enters the diff.
+- Local `client/build` rebuilt from the merged tree for preview only.

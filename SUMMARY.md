@@ -383,3 +383,9 @@
 - `client/src/components/TrackDocs.jsx` — rem typography, contrast/padding, non-bold group headers, completion state, ✓ per completed guide
 - `client/src/components/ArticleView.jsx` — dispatch `eatcode:completed` on completion toggle (and on rollback)
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- Opened **PR #17** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/17 — 4 files, **+128/−11**, **MERGEABLE / CLEAN**.
+- PR #16 (formatting fix) was squash-merged while this was in flight (`079b7a6`), so `origin/master` was merged into the branch; the only conflicts were the two summary files at the tail, resolved by keeping both entries.
+- `client/build` is not part of the diff; it was rebuilt locally from the merged source so the preview shows both the sidebar changes and the formatting fix.
