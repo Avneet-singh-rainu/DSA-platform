@@ -18,6 +18,7 @@ import { annotationStatusLabel } from "../utils/annotations";
 import { isHtmlContent } from "../utils/contentFormat";
 import {
   createTextWalker,
+  textLength,
   textOffsetAt,
   textOffsetOfPoint,
 } from "../utils/textPosition";
@@ -210,6 +211,59 @@ const normalizeFormats = (stored) => {
   return out;
 };
 
+const createFormatElement = (entry) => {
+  const el =
+    entry.prop === "bold"
+      ? document.createElement("strong")
+      : entry.prop === "italic"
+        ? document.createElement("em")
+        : document.createElement("span");
+  if (entry.prop === "size") {
+    el.style.fontSize = FORMAT_SIZE_STYLES[entry.value] || FORMAT_SIZE_STYLES.md;
+  }
+  el.setAttribute("data-format", entry.prop);
+  return el;
+};
+
+// Later entries win. Without this an overlapping range would nest
+// (e.g. 1.15em inside 1.15em), which reads as a random size jump.
+const trimFormatOverlaps = (list) => {
+  const out = [];
+  list.forEach((entry) => {
+    const kept = [];
+    out.forEach((prev) => {
+      const sameProp = prev.prop === entry.prop;
+      const overlaps = prev.start < entry.end && prev.end > entry.start;
+      if (!sameProp || !overlaps) {
+        kept.push(prev);
+        return;
+      }
+      if (prev.start < entry.start) kept.push({ ...prev, end: entry.start });
+      if (prev.end > entry.end) kept.push({ ...prev, start: entry.end });
+    });
+    kept.push(entry);
+    out.length = 0;
+    out.push(...kept);
+  });
+  return out.filter((entry) => entry.end > entry.start);
+};
+
+// Wrap one slice of a single text node. Splitting the node in place keeps the
+// document order intact, so formatting can never drag copy across paragraphs.
+const wrapTextSlice = (node, from, to, entry) => {
+  if (!node.parentNode) return;
+  let target = node;
+  if (from > 0) target = target.splitText(from);
+  const length = target.nodeValue?.length || 0;
+  const take = to - from;
+  if (take <= 0) return;
+  if (take < length) target.splitText(take);
+
+  const el = createFormatElement(entry);
+  target.parentNode.insertBefore(el, target);
+  el.appendChild(target);
+};
+
 const applyFormatsToDom = (root, list) => {
   if (!root) return;
   // Unwrap the previous pass first so re-applying never compounds sizes or
@@ -221,24 +275,37 @@ const applyFormatsToDom = (root, list) => {
     el.remove();
   });
 
-  list.forEach((entry) => {
-    const range = rangeFromOffsets(root, entry.start, entry.end);
-    if (!range) return;
-    const el =
-      entry.prop === "bold"
-        ? document.createElement("strong")
-        : entry.prop === "italic"
-          ? document.createElement("em")
-          : document.createElement("span");
-    if (entry.prop === "size") {
-      el.style.fontSize = FORMAT_SIZE_STYLES[entry.value];
+  const total = textLength(root);
+  if (!total) return;
+
+  const entries = trimFormatOverlaps(list)
+    .map((entry) => ({
+      ...entry,
+      start: Math.max(0, Math.min(entry.start, total)),
+      end: Math.max(0, Math.min(entry.end, total)),
+    }))
+    .filter((entry) => entry.end > entry.start);
+
+  entries.forEach((entry) => {
+    const walker = createTextWalker(root);
+    const segments = [];
+    let position = 0;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const length = node.nodeValue.length;
+      const nodeStart = position;
+      position += length;
+      if (position <= entry.start) continue;
+      if (nodeStart >= entry.end) break;
+      const from = Math.max(0, entry.start - nodeStart);
+      const to = Math.min(length, entry.end - nodeStart);
+      if (to > from) segments.push({ node, from, to });
     }
-    el.setAttribute("data-format", entry.prop);
-    try {
-      el.appendChild(range.extractContents());
-      range.insertNode(el);
-    } catch {
-      // A range that crosses block boundaries can fail to extract; skip it.
+
+    // Work backwards so splitting a node never invalidates a later segment.
+    for (let i = segments.length - 1; i >= 0; i -= 1) {
+      const { node, from, to } = segments[i];
+      wrapTextSlice(node, from, to, entry);
     }
   });
 };
@@ -1234,6 +1301,29 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     restoreFormatSelection(offsets.start, offsets.end);
   };
 
+  // Remove every saved format (bold / italic / size) touching the selection.
+  // Useful when an annotation was saved against older article text and now sits
+  // on the wrong words.
+  const clearArticleFormatting = () => {
+    const root = contentRef.current;
+    if (!root) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+      return;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return;
+    const offsets = offsetsFromRange(root, range);
+    if (!offsets) return;
+    const list = formatsRef.current;
+    const next = list.filter(
+      (entry) => !(offsets.start < entry.end && offsets.end > entry.start)
+    );
+    if (next.length === list.length) return;
+    commitFormats(next);
+    setArticleFontScale("md");
+    restoreFormatSelection(offsets.start, offsets.end);
+  };
+
   const saveNote = useCallback(
     (id, md, opts = {}) => {
       const now = new Date().toISOString();
@@ -1410,7 +1500,11 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     if (!root) return;
     const sig = JSON.stringify(formatList);
     const applied = appliedFormatsRef.current;
-    if (applied.sig === sig && applied.content === content) return;
+    // React can rebuild the article DOM (new images, new content object) and
+    // drop our wrappers while the annotation list itself is unchanged, so also
+    // check that the wrappers are still in place.
+    const intact = !formatList.length || Boolean(root.querySelector("[data-format]"));
+    if (applied.sig === sig && applied.content === content && intact) return;
     applyFormatsToDom(root, formatList);
     appliedFormatsRef.current = { sig, content };
   }, [formatList, content, htmlData]);
@@ -1729,6 +1823,15 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] italic text-slate-700 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             I
+          </button>
+          <button
+            type="button"
+            title="Clear formatting on the selection"
+            aria-label="Clear formatting"
+            onClick={clearArticleFormatting}
+            className="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            Tx
           </button>
           <span className="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
           <div className="flex shrink-0 items-center gap-0.5">

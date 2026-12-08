@@ -348,3 +348,24 @@
 - `client/src/components/MarkdownContent.jsx` — rem heading/code sizes
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Fix scrambled text when formatting a multi-block selection
+
+- **Symptom:** selecting text across paragraphs (or tapping Bold / Italic / A+ on such a selection) injected stray fragments into the article — e.g. `IVF-Flat`, `ed a rebuild.`, `Tun`, `6. Real-wo` — and only part of the selection changed size. The junk came back on every reload because the saved format annotation was replayed each time, which made it look like a browser-cache problem.
+- **Cause:** formats were applied with `range.extractContents()` + `range.insertNode()`. A range that starts inside one block and ends inside another makes `extractContents` split those blocks and move the middle ones; re-inserting that fragment inside a single inline wrapper relocates copy to the start of the range. Hence the fragments and the partially resized text. The stored offsets themselves were fine.
+- **Fix:** `applyFormatsToDom` no longer moves DOM. Each annotation is resolved to per-text-node slices and wrapped in place with `splitText`, so document order and character offsets are untouched. Bold, italic and size now cover every character of the selection exactly once, including across paragraphs, list items and inline code.
+- **Related fixes:** overlapping entries of the same property are trimmed (later wins) so sizes never nest and compound (`1.15em` inside `1.15em`); ranges are clamped to the current article length so stale offsets cannot target text that no longer exists; the wrappers are re-applied if React rebuilds the article DOM while the annotation list is unchanged.
+- **Recovery path:** added a **Tx** button to the selection palette that removes every bold/italic/size annotation overlapping the selection, so any formatting saved against older article text can be cleared.
+- Verified with a standalone simulation of the wrapping algorithm: every `(start, end)` pair on a three-block fixture keeps the text byte-identical and the wrapped run equals the requested slice. `npm run build` passes.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — segment-based format wrapping, overlap trimming, range clamping, DOM-rebuild recovery, clear-formatting action
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- Opened **PR #16** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
+- Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
+- `client/build` was rebuilt locally after the branch switch so the local preview serves the fixed bundle (`index-CfEUyOUC.js`); it is not part of the PR.
+- Existing annotations do not need migrating: the same stored ranges now render as per-segment formatting instead of relocating copy. The **Tx** palette button clears any that were saved against older text.
