@@ -159,3 +159,172 @@
 ### Files changed
 
 - `SUMMARY.md`, `CODE_SUMMARY.md` — this entry appended (docs commit on the new branch)
+
+## 2026-12-06 — Greeting only
+
+- User greeted; no work requested or done. Status unchanged: PR #12 open/mergeable, LinkedIn RAG cover saved locally.
+
+### Files changed
+
+- `SUMMARY.md` — this entry appended
+
+## 2026-12-07 — Interview questions collapsed accordion in Agentic AI
+
+- Every one of the 61 Agentic AI articles now has an expandable **Interview Questions** section. The existing 58 `## Practice questions` sections are rendered as a native collapsible panel without changing their text (so highlights/notes keep their offsets); the three cheat sheets that lacked a section got tailored questions added by an idempotent, backed-up migration. The reader accepts `## Interview Questions` and `## Practice questions` as authoring syntax in both Markdown and HTML/TipTap article formats, and the admin editor gained a Q&A insert button.
+
+### Files changed
+
+- `client/src/utils/remarkInterviewAccordion.js` — new shared Markdown accordion transform
+- `client/src/components/MarkdownContent.jsx` — Markdown + HTML accordion rendering with note anchors
+- `client/src/components/TipTapEditor.jsx` — Q&A section insert button
+- `client/src/index.css` — accordion styling (label, chevron, dark mode)
+- `server/scripts/add-agentic-interview-questions.mjs` — backed-up DB migration for the three missing sections
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-07 — Accordion audit confirmation
+
+- Background audit confirmed the Agentic AI articles live in the remote Postgres database, all 61 were covered, and the rebuilt bundle contains the accordion code/styles. Confirmed `markdownToHtml.js` does **not** run the accordion transform, so TipTap keeps the plain H2 heading and does not strip unknown `<details>` nodes on save.
+
+### Files changed
+
+- `SUMMARY.md`, `CODE_SUMMARY.md` — verification entry appended
+
+## 2026-12-08 — Notes minimal UI + article formatting toolbar
+
+- Made reader notes more minimal: smaller rounded-14 cards, tighter padding, smaller fonts and buttons.
+- Removed bold/italic/text-size picker from note editing (it was notes-only).
+- Added floating formatting toolbar over the **main article content**: appears on text selection in `.markdown-body` with Bold (B), Italic (I), and predefined text-size picker (14/16/18/20px). Text size changes article body font size; B/I wrap selected text in `<strong>`/`<em>`.
+- Removed scrollbars from `.markdown-body` and accordion sections; fixed empty space at end of accordions (`margin-bottom: 0` on last child).
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — removed note edit formatting toolbar, made notes minimal JSX, added `articleFontSize` + `formatPopover` state, `formatArticleSelection` / `showFormatToolbar` functions, format toolbar rendering, inline fontSize on markdown body
+- `client/src/index.css` — removed scrollbars from markdown-body/accordion, accordion last-child margin fix, minimal note-card CSS overrides
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Better icons for interview/practice accordion sections
+
+- Replaced the plain chevron (⌄) with emoji icons: ❓ for Interview Questions and 📝 for Practice Questions. Each section type gets its own visible icon + label in the summary header.
+- The accordion now detects section type from the heading text (`## Interview Questions` vs `## Practice questions`) and renders the matching icon/label.
+- HTML/TipTap path also uses the same icons via `sectionTypeFor` detection.
+- Updated `remarkInterviewAccordion.js` to pass `data-section-type` through the mdast tree.
+
+### Files changed
+
+- `client/src/utils/remarkInterviewAccordion.js` — section type detection, `data-section-type` on details/summary nodes
+- `client/src/components/MarkdownContent.jsx` — SECTION_ICONS, sectionTypeFor, InterviewSummary with icon/label, HTML path icon rendering
+- `client/src/index.css` - icon/label styling, removed chevron pseudo-element
+- `client/build/**` - rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` - entries appended
+
+## 2026-12-08 — Removed the duplicate title/metadata block in the article body
+
+- The article body no longer repeats the page header. The leading `# Title` H1 and the Agentic AI phase line (`Phase X · Part Y of Z · Previous … · Next …`) are now hidden inside the reader; the page-level title, tags and description are the only header.
+- The duplicate text is hidden, not deleted, so saved highlight character offsets and `line:column` note anchors do not move.
+- Works for Markdown articles (first H1 / leading phase paragraph) and HTML/TipTap articles (first block-level H1, and a phase paragraph in second position).
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — `PHASE_META_RE`, `leadingText`, `isLeadingDuplicate`, `hideLeading` support in `blockWithNotes` (h1 + p), hidden-block support in `buildHtmlTree`
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Removed question accordions, unified article palette
+
+- Removed the Interview/Practice Questions collapsible accordion completely. Those sections now render as normal headings and body text in both Markdown and HTML articles; no `<details>` wrapper is produced.
+- Merged the two overlapping floating popovers into a single reader toolbar. Selecting text now shows one pill that contains the highlight colour swatches, the erase-highlight button, Bold, Italic, and the predefined article text sizes (14/16/18/20). No second palette can overlap it.
+- Article text size is applied from the same toolbar with small preset buttons instead of a dropdown, so the format is predefined only.
+- The admin editor's Q&A button still inserts an "Interview Questions" heading with starter Q&A content, but it no longer claims to collapse for readers.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — removed accordion imports/components/renderers and the H2→details transform, removed `formatPopover`/`showFormatToolbar`, merged colour + formatting controls into one `popover` toolbar, added `ARTICLE_FONT_SIZES`, kept `formatArticleSelection` for Bold/Italic
+- `client/src/components/TipTapEditor.jsx` — Q&A button tooltip no longer mentions collapsing
+- `client/src/utils/remarkInterviewAccordion.js` — deleted
+- `client/src/index.css` — removed accordion/summary styles
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Text size now affects only the selected text
+
+- The size control no longer rescales the whole article. Choosing a size wraps just the current selection in an inline `<span>`; the rest of the paragraph keeps its normal size.
+- Replaced the fixed pixel list with four predefined relative presets, shown as A− / A / A+ / A++ (0.85em, 1em, 1.15em, 1.3em). Relative units mean "bigger" works even though the article's own base size differs per breakpoint.
+- Removed the inline `fontSize` style that was overriding the article body, so the reader uses its designed 19/20px baseline again.
+- Bold/Italic wrapping now uses `Range.extractContents()` so nested formatting (links, code, existing bold/italic) survives.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — `ARTICLE_FONT_SCALES`, `applyArticleFontScale`, removed the article-wide fontSize style, updated the toolbar buttons, safer `formatArticleSelection`
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Backend restarted (tracks page empty state)
+
+- The "No tracks yet — check back soon." message was not a UI bug: the API on port 5000 had stopped, so `/api/topics/tracks` failed and the Try/Finally in `Topics.jsx` left the list empty.
+- Restarted the Express server as a detached Node process (`node index.js` from `server/`, hidden window, logs in the temp dir) so it is not tied to the 5-minute shell timeout.
+- Verified `/api/topics/tracks` returns 6 tracks (DSA, Agentic AI, Azure, OAuth2, DevOps, SOLID) and reloading the Topics page lists them.
+- Note: the detached server does not run through nodemon, so server-side file edits need a manual restart until `npm run dev` is started again.
+
+### Files changed
+
+- No source files changed; runtime process restarted.
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Selected-text formatting is now persistent
+
+- Added a new `format` annotation kind so selected-text Bold, Italic and the A−/A/A+/A++ sizes survive refreshes and article changes. Guests keep it in localStorage; signed-in readers sync it to Postgres like highlights and notes.
+- Formatting is stored as character ranges `{ start, end, prop, value? }`, exactly like highlights. Wrapping text in elements never changes its length, so highlight ranges, note anchors and reading progress stay aligned.
+- On load the reader unwraps any previous format wrappers and reapplies the stored list, so sizes never compound and wrappers never accumulate.
+- Bold/Italic/size now toggle off when the selected range is already fully covered by the same format; overlapping ranges of the same property are replaced instead of stacked.
+
+### Files changed
+
+- `server/routes/annotationRoutes.js` — `format` added to the allowed annotation kinds
+- `client/src/utils/annotations.js` — `eatcode-formats:` localStorage prefix
+- `client/src/components/MarkdownContent.jsx` — `normalizeFormats`, `applyFormatsToDom`, synced `format` annotation, persisted apply/toggle handlers, active-size detection from stored ranges
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Backend restarted for the new annotation kind
+
+- Stopped the detached server on port 5000 and started it again so `annotationRoutes.js` picks up the `format` kind. Logs confirm `Connected to Postgres (Neon)` and `Server running on port 5000`.
+- `GET /api/topics/tracks` still returns 6 tracks.
+
+### Files changed
+
+- No source changes; process restarted only.
+
+## 2026-12-08 — Authored highlights removed from topic content
+
+- The `==text==` / `==colour:text==` highlights that were written into the articles themselves are gone from topic copy. These were content highlights rendered by `remarkColorText`, not the reader's own saved highlights.
+- Removed from the database `Topic.content` column for 94 articles (~1,291 highlight ranges). The words remain, Markdown bold/italic inside them remains, only the coloured highlight wrapper was stripped: `**==green:No GPU needed==**` -> `**No GPU needed**`.
+- Reader highlights/notes/formats are untouched: they live in the `Annotation` table and still render normally.
+- Code is untouched. `==` inside fenced blocks and inline `code` (equality checks, `langchain-core==1.0.5`, `if (env == "prod")`) is preserved, so 52 articles still legitimately contain `==` in code.
+- The authoring syntax still works, so new `==...==` highlights can still be added deliberately.
+
+### Files changed
+
+- `server/scripts/strip-authored-highlights.mjs` — new migration (dry-run by default, `--apply` to write, JSON backup of every changed row)
+- `server/.gitignore` — ignores `scripts/backups/` so DB snapshots are not committed
+- Database: `Topic.content` updated for 94 rows
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Pull request opened for the reader/formatting work
+
+- Committed the outstanding reader changes as `5745bc2` and pushed `feat/code-readability-sidebar`.
+- PR #12 had already been merged on 2026-12-05, so the new commits had no open PR. Opened **PR #13** against `master`:
+  `https://github.com/Avneet-singh-rainu/DSA-platform/pull/13`
+- First check showed the PR as conflicting: `master` had merged the same branch earlier, and the rebuild produced different hashed build assets plus duplicate doc history. Merged `origin/master` into the branch (`5aa031e`) instead of force-pushing:
+  - Took the branch copy of `SUMMARY.md`, `CODE_SUMMARY.md` (they were strict supersets of `master`), `MarkdownContent.jsx` and `index.css` (master's source was identical to the branch's older commit).
+  - Deleted and rebuilt `client/build` from the merged source so the tracked bundle matches: `index-DMoOeehC.js`, `index-B2OQc2b1.css`.
+- Pushed the merge; GitHub now reports PR #13 as `MERGEABLE` / `CLEAN` with 4 commits.
+- Intentional untracked files left alone: `eatcode-linkedin-cover.jpg`, `nocturne/`, `server/scripts/add-agentic-interview-questions.mjs`.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx`, `client/src/components/TipTapEditor.jsx`, `client/src/index.css`, `client/src/utils/annotations.js`
+- `server/routes/annotationRoutes.js`, `server/.gitignore`, `server/scripts/strip-authored-highlights.mjs`
+- `client/build/**` — rebuilt after the merge
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
