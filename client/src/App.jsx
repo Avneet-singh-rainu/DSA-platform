@@ -14,6 +14,7 @@ import Signup from "./pages/Signup";
 import Login from "./pages/Login";
 import Admin from "./pages/Admin";
 import Stats from "./pages/Stats";
+import Settings from "./pages/Settings";
 import ScrollToTop from "./components/ScrollToTop";
 import useVisitBeacon from "./hooks/useVisitBeacon";
 
@@ -39,6 +40,7 @@ const App = () => {
               element={<CodeEditor />}
             />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/signup" element={<Signup />} />

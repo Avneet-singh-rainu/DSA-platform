@@ -26,10 +26,23 @@
         ) {
           document.documentElement.classList.add("dark");
         }
+        // Apply the saved application text size before first paint so the app
+        // does not flash at the default size.
+        var savedSize = localStorage.getItem("eatcode-font-size");
+        var sizePx = {
+          compact: 14,
+          default: 16,
+          large: 18,
+          xlarge: 20,
+        }[savedSize];
+        if (sizePx) {
+          document.documentElement.style.fontSize = sizePx + "px";
+          document.documentElement.dataset.fontSize = savedSize;
+        }
       } catch (e) {}
     </script>
-    <script type="module" crossorigin src="/assets/index-DMoOeehC.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-B2OQc2b1.css">
+    <script type="module" crossorigin src="/assets/index-DMhCD6_G.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-4OIvuxiC.css">
   </head>
   <body class="bg-slate-50 dark:bg-slate-950">
     <div id="root"></div>

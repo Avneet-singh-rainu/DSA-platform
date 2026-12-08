@@ -6,8 +6,27 @@ import DrawingBoard from "./DrawingBoard";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import useBookmarks from "../hooks/useBookmarks";
 import { caretRectAt, textLength, textOffsetAt } from "../utils/textPosition";
+import api from "../utils/authApi";
+import fetchUserByid from "../utils/fetchUserById";
+import { API_BASE } from "../utils/apiBase";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// The Resume chip waits a few seconds before appearing so a freshly opened
+// article is not greeted by a jump-back button while the mark is still being
+// placed.
+const RESUME_DELAY_MS = 20000;
+
+function getStoredUser() {
+  try {
+    const raw = sessionStorage.getItem("user");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed[0] : parsed;
+  } catch {
+    return null;
+  }
+}
 
 // Long-form article view for kind === "article" (e.g. LangChain track).
 // Body comes from `content` (markdown); diagrams from `exampleImages`.
@@ -18,7 +37,9 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
   const [showVideo, setShowVideo] = useState(true);
   const [markerTop, setMarkerTop] = useState(null);
   const [markerOffscreen, setMarkerOffscreen] = useState(false);
+  const [resumeReady, setResumeReady] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [isDone, setIsDone] = useState(false);
   const cardRef = useRef(null);
   const draggingRef = useRef(false);
   const dragOffsetRef = useRef(null);
@@ -44,6 +65,43 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
 
   const hasProgress = Number.isFinite(progress?.offset);
   const percent = hasProgress ? clamp(Math.round(progress.percent || 0), 0, 100) : 0;
+
+  const storedUid = getStoredUser();
+  const myId = storedUid?._id || storedUid?.id;
+
+  // Articles reuse the same completion list as problems, so a finished read
+  // shows its tick in the track list and dashboard, and syncs across devices.
+  useEffect(() => {
+    if (!myId || !key) {
+      setIsDone(false);
+      return undefined;
+    }
+    let cancelled = false;
+    fetchUserByid(myId)
+      .then((u) => {
+        if (cancelled || !u) return;
+        setIsDone((u.completed || []).some((c) => c.questionId === key));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [myId, key]);
+
+  const toggleDone = async () => {
+    if (!myId) {
+      navigate("/login");
+      return;
+    }
+    const next = !isDone;
+    setIsDone(next);
+    try {
+      await api.put(`${API_BASE}/user/${myId}/complete/${key}`);
+    } catch (e) {
+      setIsDone(!next);
+      if (e.response?.status === 401) navigate("/login");
+    }
+  };
 
   const images = useMemo(
     () => (data.exampleImages || []).filter(Boolean),
@@ -143,7 +201,19 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
   useEffect(() => {
     setMarkerTop(null);
     setMarkerOffscreen(false);
+    setResumeReady(false);
   }, [key]);
+
+  // Give the reading mark time to settle before offering a jump back, so the
+  // chip does not flash on every freshly opened article.
+  useEffect(() => {
+    if (!hasProgress) return undefined;
+    const timer = window.setTimeout(
+      () => setResumeReady(true),
+      RESUME_DELAY_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [hasProgress, key]);
 
   // Place the line at the stored character, then keep it aligned through
   // resizes, font swaps, image loads, and sidebar reflow.
@@ -292,20 +362,36 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         <h1 className="break-words text-3xl font-bold text-slate-900 sm:text-4xl dark:text-white">
           {data.title}
         </h1>
-        <button
-          type="button"
-          onClick={toggleBookmark}
-          title={isSaved ? "Remove bookmark" : "Bookmark this article"}
-          aria-label={isSaved ? "Remove bookmark" : "Bookmark this article"}
-          aria-pressed={isSaved}
-          className={`mt-1 shrink-0 rounded-full p-2 text-xl leading-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-            isSaved
-              ? "text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-              : "text-slate-300 hover:bg-slate-100 hover:text-amber-500 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-amber-400"
-          }`}
-        >
-          <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
-        </button>
+        <div className="mt-1 flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleDone}
+            title={isDone ? "Mark as not done" : "Mark as done"}
+            aria-label={isDone ? "Mark as not done" : "Mark as done"}
+            aria-pressed={isDone}
+            className={`rounded-full p-2 text-xl leading-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              isDone
+                ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                : "text-slate-300 hover:bg-slate-100 hover:text-emerald-600 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
+            }`}
+          >
+            <span aria-hidden="true">{isDone ? "✓" : "○"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleBookmark}
+            title={isSaved ? "Remove bookmark" : "Bookmark this article"}
+            aria-label={isSaved ? "Remove bookmark" : "Bookmark this article"}
+            aria-pressed={isSaved}
+            className={`rounded-full p-2 text-xl leading-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              isSaved
+                ? "text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                : "text-slate-300 hover:bg-slate-100 hover:text-amber-500 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-amber-400"
+            }`}
+          >
+            <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
+          </button>
+        </div>
       </div>
 
       {(data.tags || []).length > 0 && (
@@ -338,7 +424,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         <MarkdownContent
           content={data.content}
           images={images}
-          className="mt-2 text-[19px] sm:text-[20px]"
+          className="mt-2 text-[1.1875rem] sm:text-[1.25rem]"
           storageKey={key}
         />
       )}
@@ -424,7 +510,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         </div>
       )}
 
-      {hasProgress && markerOffscreen && (
+      {hasProgress && resumeReady && markerOffscreen && (
         <button
           type="button"
           onClick={scrollToProgress}
