@@ -328,3 +328,23 @@
 - `server/routes/annotationRoutes.js`, `server/.gitignore`, `server/scripts/strip-authored-highlights.mjs`
 - `client/build/**` — rebuilt after the merge
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Article done tick, delayed Resume chip, app text size settings (PR #14)
+
+- **Mark as done in articles:** every article header now has a tick beside the bookmark star. It calls the existing completion API (`PUT /user/:id/complete/:topicId`), so it syncs across devices, shows the solved state in track lists and feeds the dashboard. Guests are sent to `/login`.
+- **Resume waits 20 seconds:** the floating `Resume · N%` chip only appears once the reading mark is available and 20 s have passed since the article opened. It resets per article, still hides when the mark is in view, and avoids flashing on every fresh open.
+- **Settings page (`/settings`):** added to the app with a gear icon in the navbar, a Profile-menu entry and a mobile nav link. It manages theme (light/dark) and an application-level text size with four predefined presets: Compact 14 px, Default 16 px, Large 18 px, Extra large 20 px. Saved in `localStorage`; a small early script in `index.html` applies it before first paint so there is no size flash.
+- **Scaling:** the preset sets the root font size, so rem-based UI scales together. Article copy moved from `19/20px` to `1.1875/1.25rem`, and markdown heading/code sizes moved from 15/17 px to 0.9375/1.0625 rem — identical at the default 16 px root, proportional at other presets.
+- Work is on a new branch `feat/reading-done-font-size`; PR #13 was merged while this was in progress, so `origin/master` was merged in and `client/build` rebuilt from the combined source. Opened **PR #14**:
+  `https://github.com/Avneet-singh-rainu/DSA-platform/pull/14`
+
+### Files changed
+
+- `client/src/components/ArticleView.jsx` — done tick + completion sync, 20 s Resume delay, rem body size
+- `client/src/pages/Settings.jsx` — new settings page
+- `client/src/hooks/useAppFontSize.js` — presets, persistence, early application, cross-tab sync
+- `client/src/hooks/useTheme.js` — exposes `setTheme` for the settings page
+- `client/src/App.jsx`, `client/src/components/Navbar.jsx`, `client/index.html` — route, settings links, early font-size script
+- `client/src/components/MarkdownContent.jsx` — rem heading/code sizes
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

@@ -389,3 +389,27 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 - `client/build/**` — rebuilt after merge resolution
+
+## 2026-12-08 — Article done tick, delayed Resume chip, app text size settings (PR #14)
+
+### What was done
+
+- `ArticleView.jsx`: added `getStoredUser`, completion state loaded via `fetchUserByid` and toggled with `api.put(`${API_BASE}/user/:id/complete/:key`)`; header actions now group the done tick and bookmark star. Added `RESUME_DELAY_MS = 20000` and `resumeReady` state; the key-change effect resets it, and a timer starts once `hasProgress` is true. Resume render gate is now `hasProgress && resumeReady && markerOffscreen`. Article body class changed to `text-[1.1875rem] sm:text-[1.25rem]`.
+- `useAppFontSize.js`: `APP_FONT_SIZES` (compact 14 / default 16 / large 18 / xlarge 20), `applyAppFontSize` sets `document.documentElement.style.fontSize` + `data-font-size`, hook persists to `eatcode-font-size` and listens to `storage` plus a `eatcode:font-size` custom event.
+- `Settings.jsx`: Appearance cards for light/dark (uses `useTheme().setTheme`) and a radiogroup of size presets with active state, current label, reset link and a live preview block.
+- `Navbar.jsx`/`App.jsx`: `/settings` route, gear button, avatar-menu item, mobile link. `index.html`: early script maps the saved key to a px root size before paint.
+- `MarkdownContent.jsx`: heading/code sizes converted to rem (`0.9375rem`, `1.0625rem`).
+- Process: new branch from master; PR #14 opened; #13 merged meanwhile, so `origin/master` was merged in, build conflicts resolved by rebuilding `client/build`.
+
+### Verification
+
+- `npm run build` passes after the merge; bundle regenerated (`index-DMhCD6_G.js`, `index-4OIvuxiC.css`) and contains `eatcode-formats`, the font-size key and the settings page.
+- Source grep confirms both #13 features and the new work coexist after the merge.
+- No in-browser testing (per standing instruction).
+
+### Files changed
+
+- `client/src/components/ArticleView.jsx`, `client/src/components/MarkdownContent.jsx`, `client/src/components/Navbar.jsx`, `client/src/App.jsx`, `client/src/hooks/useTheme.js`
+- `client/src/hooks/useAppFontSize.js`, `client/src/pages/Settings.jsx` — new
+- `client/index.html`, `client/build/**`
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
