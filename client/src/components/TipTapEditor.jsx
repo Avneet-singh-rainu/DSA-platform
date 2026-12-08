@@ -284,6 +284,18 @@ const TipTapEditor = ({ initialContent = "", onChange, onAddImages }) => {
           <Tool title="Divider" onClick={() => chain().setHorizontalRule().run()}>
             ―
           </Tool>
+          <Tool
+            title="Insert interview questions section"
+            onClick={() =>
+              chain()
+                .insertContent(
+                  "<h2>Interview Questions</h2><p><strong>1. [Open] Your interview question?</strong></p><p><strong>Answer:</strong> Write the expected answer here.</p><p><strong>2. [MCQ] Add another question?</strong></p><p>A. Option one<br>B. Option two</p><p><strong>Answer:</strong> **A**. Explain why.</p>"
+                )
+                .run()
+            }
+          >
+            Q&amp;A
+          </Tool>
           <span className="mx-0.5 h-6 w-px bg-slate-300 dark:bg-slate-700" />
           <Tool title="Undo" onClick={() => chain().undo().run()}>
             ↶

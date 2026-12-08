@@ -152,3 +152,217 @@ articles, HTML/TipTap articles, and reader notes):
 ### Files changed
 
 - `SUMMARY.md`, `CODE_SUMMARY.md` — this entry appended (docs commit on the new branch)
+
+## 2026-12-07 — Interview questions accordion (Agentic AI)
+
+### What was done
+
+- Added `remarkInterviewAccordion`, which turns a root-level `## Interview Questions` (or legacy `## Practice questions`) and everything until the next H1/H2 into a native `<details>` element. The original heading text remains in the DOM but is visually hidden; CSS renders a consistent "Interview Questions" label and chevron, preserving text offsets used by highlights, notes and reading progress.
+- `MarkdownContent.jsx` now styles `details`/`summary` on the Markdown path and performs the same grouping on the HTML/TipTap path (`buildHtmlTree`), keeping block note anchors and note slots intact.
+- `TipTapEditor.jsx` gained a Q&A toolbar button that inserts the accepted H2 heading plus starter questions; the Markdown→HTML conversion deliberately keeps the plain H2 so TipTap never strips an unknown details node.
+- Added an idempotent DB migration that appends tailored interview sections only to Agentic AI cheat sheets missing one, with `--dry-run` and a JSON backup in the OS temp dir. 58 existing articles were untouched; 3 were updated; re-running reports zero missing.
+
+### Verification
+
+- `npm run build` passes and client build assets were rebuilt.
+- Migration dry-run showed exactly 3 missing sections; after apply, re-run showed 0. Backup: `C:\Users\avnee\AppData\Local\Temp\eatcode-agentic-interview-backup-2026-12-07T16-52-38-450Z.json`.
+- No in-browser testing (per standing instruction); local visual verification pending.
+
+### Files changed
+
+- `client/src/utils/remarkInterviewAccordion.js` — new remark plugin + heading matcher
+- `client/src/components/MarkdownContent.jsx` — accordion components, plugin wiring, HTML-tree grouping
+- `client/src/components/TipTapEditor.jsx` — interview section insert button
+- `client/src/index.css` — accordion label/chevron/dark-mode styles
+- `server/scripts/add-agentic-interview-questions.mjs` — backup + migration script
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-07 — Accordion audit confirmation
+
+- Verified the rebuilt `client/build/assets/index-*.js/css` contain `interview-accordion`, the remark transform and the Q&A toolbar button.
+- Verified `client/src/utils/markdownToHtml.js` has no `remarkInterviewAccordion` import/use; the admin editor therefore receives a normal `<h2>` and cannot lose the section through TipTap's lack of a Details node.
+
+### Files changed
+
+- `SUMMARY.md`, `CODE_SUMMARY.md` — verification entry appended
+
+## 2026-12-08 — Notes minimal UI + article formatting toolbar
+
+### What was done
+
+- Made reader notes more minimal: smaller rounded-14 cards, tighter padding, smaller fonts and buttons.
+- Removed bold/italic/text-size picker from note editing (it was notes-only).
+- Added floating formatting toolbar over the **main article content**: appears on text selection in `.markdown-body` with Bold (B), Italic (I), and predefined text-size picker (14/16/18/20px). Text size changes article body font size; B/I wrap selected text in `<strong>`/`<em>`.
+- Removed scrollbars from `.markdown-body` and accordion sections; fixed empty space at end of accordions (`margin-bottom: 0` on last child).
+
+### Verification
+
+- `npm run build` passes and client build assets were rebuilt.
+- No in-browser testing (per standing instruction); local visual verification pending.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — removed note edit formatting toolbar, made notes minimal JSX, added `articleFontSize` + `formatPopover` state, `formatArticleSelection` / `showFormatToolbar` functions, format toolbar rendering, inline fontSize on markdown body
+- `client/src/index.css` — removed scrollbars from markdown-body/accordion, accordion last-child margin fix, minimal note-card CSS overrides
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Better icons for interview/practice accordion sections
+
+### What was done
+
+- Replaced the plain chevron (⌄) with emoji icons: ❓ for Interview Questions and 📝 for Practice Questions. Each section type gets its own visible icon + label in the summary header.
+- The accordion now detects section type from the heading text (`## Interview Questions` vs `## Practice questions`) and renders the matching icon/label.
+- HTML/TipTap path also uses the same icons via `sectionTypeFor` detection.
+- Updated `remarkInterviewAccordion.js` to pass `data-section-type` through the mdast tree.
+
+### Verification
+
+- `npm run build` passes and client build assets were rebuilt.
+- No in-browser testing (per standing instruction); local visual verification pending.
+
+### Files changed
+
+- `client/src/utils/remarkInterviewAccordion.js` — section type detection, `data-section-type` on details/summary nodes
+- `client/src/components/MarkdownContent.jsx` — SECTION_ICONS, sectionTypeFor, InterviewSummary with icon/label, HTML path icon rendering
+- `client/src/index.css` - icon/label styling, removed chevron pseudo-element
+- `client/build/**` - rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` - entries appended
+
+## 2026-12-08 — Removed the duplicate title/metadata block in the article body
+
+### What was done
+
+- Added `PHASE_META_RE = /^Phase\s+\d+[a-z]?\s*·\s*Part\s+\d+/i`, `leadingText(node)` (mdast text join) and `isLeadingDuplicate(node, tag)` (only within the first 8 source lines).
+- `blockWithNotes` gained a `hideLeading` option; it renders the element with `hidden`/`aria-hidden` instead of dropping it, preserving text-node offsets for the CSS Custom Highlight ranges and `data-note-anchor` positions. Applied to `h1` (always a leading duplicate) and `p` (only when it matches the phase line).
+- `buildHtmlTree` now tracks `leadingBlocks`; the first top-level block is hidden when it is an `H1`, and the second when it is a `P` matching the phase regex. `pushBlock` accepts `hidden` and forwards it through `cloneElement`.
+
+### Verification
+
+- `npm run build` passes (1033 modules) and `client/build/**` was rebuilt.
+- Manual review of both render paths (Markdown component overrides and the HTML block builder).
+- No in-browser testing (per standing instruction).
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — helpers + hidden leading blocks (Markdown and HTML paths)
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+## 2026-12-08 — Removed question accordions, unified article palette
+
+### What was done
+
+- Deleted `remarkInterviewAccordion.js` and stopped passing `remarkInterviewAccordion` to `ReactMarkdown`, so `## Interview Questions` / `## Practice questions` stay ordinary H2 headings.
+- Removed `InterviewDetails`/`InterviewSummary`, the `details`/`summary` entries in `components`, and the equivalent H2 scanning branch in `buildHtmlTree`'s `walkTop`, so HTML articles render the heading and following blocks normally.
+- Removed the accordion CSS block from `index.css` (including `.interview-accordion*`, `.interview-summary*` and their dark variants).
+- Unified selection UI: deleted the separate `formatPopover` state, the second `selectionchange` effect and the `showFormatToolbar` callback. The highlight `popover` now owns the whole toolbar and stores start/end offsets, colour, and position.
+- Toolbar layout: 8 highlight swatches → divider → eraser → divider → B → I → divider → four preset size buttons (`ARTICLE_FONT_SIZES = [14, 16, 18, 20]`). `PALETTE_WIDTH` raised from 344 to 422; the pill scrolls horizontally on narrow viewports with hidden scrollbars.
+- `formatArticleSelection` now guards that the selection is inside the article root and re-selects the wrapped node so Bold and Italic can be chained.
+
+### Verification
+
+- `npm run build` passes (1033 modules) and `client/build/**` was rebuilt.
+- Grep confirms no remaining references to the deleted plugin, accordion components, `formatPopover`, or `showFormatToolbar`.
+- No in-browser testing (per standing instruction); local visual verification pending.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — accordion removal, unified toolbar, `ARTICLE_FONT_SIZES`, safer `formatArticleSelection`
+- `client/src/components/TipTapEditor.jsx` — Q&A tool tooltip text
+- `client/src/utils/remarkInterviewAccordion.js` — deleted
+- `client/src/index.css` — accordion CSS removed
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Text size now affects only the selected text
+
+### What was done
+
+- Removed `articleFontSize` state and the `style={{ fontSize }}` on the article wrapper, so size selection can no longer change the whole document.
+- Added `ARTICLE_FONT_SCALES` (predefined, relative): A− = `0.85em`, A = `1em`, A+ = `1.15em`, A++ = `1.3em`; state tracks the last applied key for the active pill.
+- Added `applyArticleFontScale(preset)`: verifies the selection is inside `contentRef`, wraps it with `document.createElement("span")` + `range.extractContents()` + `range.insertNode()`, then re-selects the span so further Bold/Italic/other size actions keep working.
+- `formatArticleSelection` now clones the selection with `extractContents()` instead of `textContent`, preserving nested inline markup; both helpers bail out if extraction fails.
+- Widened the unified toolbar to 444px for the four `A…` labels.
+
+### Verification
+
+- `npm run build` passes (1033 modules) and `client/build/**` was rebuilt.
+- No in-browser testing (per standing instruction); local visual verification pending.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — selection-only font scaling, toolbar presets, safer formatting helper
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Backend restarted (tracks page empty state)
+
+### Cause
+
+- `GET http://localhost:5000/api/topics/tracks` was refused (ECONNREFUSED); the Express process was no longer running. `Topics.jsx` catches the fetch error and shows the empty state, so the message looked like an empty database.
+
+### Fix
+
+- Started `node index.js` in `server/` with `Start-Process` (detached, hidden window, stdout/stderr redirected to `%TEMP%\opencode\eatcode-server.log`). It logged `Connected to Postgres (Neon)` and `Server running on port 5000`.
+- Verified `/api/topics/tracks` → 200 with 6 tracks.
+
+### Verification
+
+- Backend API returns data; no client rebuild needed. No in-browser testing (per standing instruction).
+
+### Files changed
+
+- No source changes; process restarted only.
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Selected-text formatting is now persistent
+
+### What was done
+
+- Server: added `"format"` to the annotation `KINDS` allow-list (the Prisma `Annotation.kind` is a free string, so no migration is needed).
+- Client: `annotations.js` maps the kind to the `eatcode-formats:` localStorage prefix.
+- `MarkdownContent.jsx`:
+  - `useSyncedAnnotation("format", storageKey, [])` loads/saves the list; `normalizeFormats` validates `{ start, end, prop, value? }`, with `prop ∈ bold|italic|size` and size values `sm|md|lg|xl`.
+  - `applyFormatsToDom(root, list)` first unwraps every `[data-format]` wrapper, then wraps each stored range with `<strong>`, `<em>` or `<span style="font-size: …">`.
+  - `commitFormats(next)` applies immediately, records the applied signature + content, updates the ref, and calls `setFormats` (debounced local/remote save via the existing hook).
+  - Handlers now compute offsets with `offsetsFromRange`, remove overlapping same-property entries, toggle off when fully covered, and restore the selection with `rangeFromOffsets` so B/I/size can be chained.
+  - `showForSelection` detects a size entry covering the selection to mark the active preset.
+  - The reapply effect is guarded by `{ sig, content }` so it does not double-apply after a click but does reapply after reload/remote load/article change.
+- Restarted the backend so the new kind is accepted.
+
+### Verification
+
+- `npm run build` passes (1033 modules); `client/build/**` rebuilt.
+- Backend restarted successfully and tracks API returns 200 with 6 tracks.
+- No in-browser testing (per standing instruction).
+
+### Files changed
+
+- `server/routes/annotationRoutes.js` — allow the `format` kind
+- `client/src/utils/annotations.js` — `format` local prefix
+- `client/src/components/MarkdownContent.jsx` — persistent formatting pipeline
+- `client/build/**` — rebuilt production assets
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Authored highlights removed from topic content
+
+### What was done
+
+- Added `server/scripts/strip-authored-highlights.mjs`. Default mode is a dry run; `--apply` writes a timestamped JSON backup to `server/scripts/backups/` before updating rows.
+- `stripHighlights(markdown)` walks lines, copies fenced code blocks verbatim, splits other lines into inline-code and prose segments, and only transforms prose. `stripInline` uses the same token grammar as `remarkColorText` (`==body==`, `==colour:body==`), keeps the body text, and mirrors the renderer for unknown colour names.
+- Ran the dry run first: 94 topics, ~2,582 delimiters, zero leftover `==` in prose (all remaining `==` were inside code fences). Then applied and verified through `/api/topics`: 0 prose occurrences remain.
+- Added `scripts/backups/` to `server/.gitignore`.
+
+### Verification
+
+- Post-apply API scan: 94 changed articles, no `==` outside code fences/inline code, sample table row renders as `| **Same code for many providers** | … |`.
+- Reader annotations were not touched (separate table); no client source changed, so `client/build/**` needed no rebuild.
+- No in-browser testing (per standing instruction).
+
+### Files changed
+
+- `server/scripts/strip-authored-highlights.mjs` — new content migration
+- `server/.gitignore` — ignore `scripts/backups/`
+- Database — `Topic.content` for 94 rows
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

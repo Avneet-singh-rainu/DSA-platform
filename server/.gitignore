@@ -5,3 +5,6 @@ node_modules/
 # Uploaded image files are runtime data, not source.
 uploads/*
 !.gitkeep
+
+# Local DB snapshots taken before content migrations.
+scripts/backups/
