@@ -413,3 +413,24 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/src/hooks/useAppFontSize.js`, `client/src/pages/Settings.jsx` — new
 - `client/index.html`, `client/build/**`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Stop tracking the client build output (PR #15)
+
+### What was done
+
+- `client/.gitignore`: added an anchored `/build` rule with a comment explaining that Netlify builds from source.
+- `git rm -r --cached client/build`: untracked all 31 build files without deleting them from disk.
+- Verified with `git check-ignore -v client/build/index.html` → resolves to `client/.gitignore:17:/build`, and `git ls-files client/build` → 0 rows, while `Test-Path client/build/index.html` → `True`.
+- `vite.config.js` (`outDir: "build"`) and `netlify.toml` (`publish = "build"`, `command = "npm run build"`, `base = "client"`) confirm the deploy pipeline regenerates the bundle, so the tracked copy was purely redundant.
+
+### Verification
+
+- No source files touched, so no rebuild or behaviour change is involved.
+- Local `client/build` still exists and still serves; a local `npm run build` is only needed when refreshing that untracked folder.
+- No in-browser testing.
+
+### Files changed
+
+- `client/.gitignore`
+- `client/build/**` — removed from the index (ignored, kept locally)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

@@ -348,3 +348,16 @@
 - `client/src/components/MarkdownContent.jsx` — rem heading/code sizes
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Stop tracking the client build output (PR #15)
+
+- `client/build/**` is no longer committed, so source changes no longer drag ~18 hashed asset files into every PR.
+- Deployment is unaffected: `netlify.toml` builds `client/` with `npm run build` and publishes `build/`; the Render blueprint (`render.yaml`) only deploys the API.
+- Added `/build` to `client/.gitignore` and ran `git rm -r --cached client/build`, untracking the 31 committed files. The folder remains on disk, so local previews still work.
+- Opened as its own PR because PR #14 was squash-merged before the change landed; this keeps the removal reviewable on its own.
+
+### Files changed
+
+- `client/.gitignore` — `/build` with a short explanation
+- `client/build/**` — untracked (still present locally)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
