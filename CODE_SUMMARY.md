@@ -414,6 +414,45 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/index.html`, `client/build/**`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 
+## 2026-12-08 — Fix scrambled text when formatting a multi-block selection
+
+### Root cause
+
+`applyFormatsToDom` built the format wrapper with `range.extractContents()` + `range.insertNode()`. When the range crossed block boundaries the DOM spec has `extractContents` split the partial blocks and move the fully covered ones into the fragment; `insertNode` then dropped that block-level fragment inside a single `<strong>`/`<em>`/`<span>`, which relocates the selected copy to the start of the range. Result: stray fragments pulled to the top of the article and only part of the selection styled. Because the annotation was saved as character offsets and replayed on every load, the damage reappeared each time.
+
+### What was done
+
+- Removed `range.extractContents()`/`insertNode()` entirely (also removed the `rangeFromOffsets` dependency from the apply path).
+- `wrapTextSlice(node, from, to, entry)`: splits a text node with `splitText` and wraps only that slice, in place. Document order and total character count are unchanged.
+- `applyFormatsToDom(root, list)` now:
+  1. unwraps the previous `[data-format]` pass,
+  2. computes `textLength(root)` once,
+  3. trims same-property overlaps (`trimFormatOverlaps`, later entry wins) so sizes cannot nest and compound,
+  4. clamps each range to the current text length and drops empty ranges,
+  5. walks article text nodes (notes excluded by `createTextWalker`), collects intersecting slices and wraps them back-to-front so splitting never invalidates a later segment.
+- The format effect compares a signature *and* checks that wrappers still exist (`root.querySelector("[data-format]")`), so a React rebuild of the article DOM no longer leaves the annotations unapplied.
+- `clearArticleFormatting()` + a `Tx` palette button: removes every `format` annotation overlapping the selection, giving readers a way to clear formatting saved against older article text.
+- `textLength` imported from `utils/textPosition`.
+
+### Verification
+
+- Standalone simulation (temp harness mirroring the new algorithm with a three-block fixture: `<p>`, `<h3>`, `<p>`):
+  - targeted cases pass: single node, adjacent nodes, cross-block, cross-all-blocks with `size: xl`, overlapping sizes, stale range past the end, fully out of range, zero length.
+  - exhaustive loop over every `(start, end)` pair: text is byte-identical to the original after formatting, the wrapped run concatenates exactly to `text.slice(start, end)`, and zero-length ranges create no wrapper.
+- `npm run build` passes; `client/build` is ignored (PR #15 policy) so it is not part of this diff.
+- No in-browser testing; owner verifies on the HNSW article.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx`
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #16 (`fix/selection-format-junk` → `master`): 3 files, +168/−18, **MERGEABLE / CLEAN**.
+- Branch commit contains the algorithm change, the overlap trimming, the DOM-rebuild re-apply guard, the Tx action and these docs entries.
+- Local `client/build` rebuilt to `index-CfEUyOUC.js` (ignored, not committed), verified to contain the new "Clear formatting" action.
+
 ## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
 
 ### What was done
