@@ -361,3 +361,9 @@
 - `client/.gitignore` — `/build` with a short explanation
 - `client/build/**` — untracked (still present locally)
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- Opened **PR #15** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/15
+- Diff: 34 files, +38/−391 (31 build files removed, plus `.gitignore` and the two docs files). GitHub reports **MERGEABLE / CLEAN**.
+- Netlify `deploy-preview` **passed** building from source with `client/build` untracked, which confirms the deploy path does not rely on the committed bundle. The `Header rules` / `Redirect rules` checks are Netlify housekeeping and cleared on the final status refresh.

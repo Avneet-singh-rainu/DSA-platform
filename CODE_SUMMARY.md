@@ -434,3 +434,9 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/.gitignore`
 - `client/build/**` — removed from the index (ignored, kept locally)
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #15 (`chore/untrack-client-build` → `master`): 34 files, +38/−391; state OPEN, **MERGEABLE / CLEAN**.
+- Netlify deploy preview passed with the bundle untracked, verifying `netlify.toml` builds `client/` from source.
+- Branch commits: `95bc375` (untrack + gitignore) and the docs commit appended here.
