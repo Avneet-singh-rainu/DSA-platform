@@ -348,3 +348,16 @@
 - `client/src/components/MarkdownContent.jsx` — rem heading/code sizes
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+## 2026-12-08 — Stop tracking the client build output
+
+- `client/build/**` is no longer committed. Netlify already runs `npm run build` in `client/` and publishes `build/` (see `netlify.toml`), and the Render blueprint only deploys the API, so the committed bundle was never needed for deployment.
+- Added `/build` to `client/.gitignore` and ran `git rm -r --cached client/build`, removing 31 tracked files from the index. The folder stays on disk, so local serving/testing is unaffected; `git check-ignore -v client/build/index.html` confirms it is ignored.
+- Future source changes no longer need a rebuilt `client/build/**` in the commit — only the source diff. This removes the hashed-asset churn from every PR.
+- Applied as a commit on `feat/reading-done-font-size`, so PR #14 now carries the features, the build removal and the docs.
+
+### Files changed
+
+- `client/.gitignore` — `/build` added with an explanatory comment
+- `client/build/**` — untracked (files kept locally, ignored from now on)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended

@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Vite output. Netlify runs `npm run build` from source, so the bundle is not
+# committed; keeps hashed asset churn out of every PR.
+/build
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
