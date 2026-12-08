@@ -389,3 +389,14 @@
 - Opened **PR #17** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/17 — 4 files, **+128/−11**, **MERGEABLE / CLEAN**.
 - PR #16 (formatting fix) was squash-merged while this was in flight (`079b7a6`), so `origin/master` was merged into the branch; the only conflicts were the two summary files at the tail, resolved by keeping both entries.
 - `client/build` is not part of the diff; it was rebuilt locally from the merged source so the preview shows both the sidebar changes and the formatting fix.
+
+### Settings expansion — Reading, Behaviour, Guide sidebar
+
+- **Reading** (articles only, never problem statements): article font (Serif/Sans), line width (Full/Comfortable ~44rem/Narrow ~34rem), line spacing (Tight 1.55/Normal 1.75/Relaxed 2). Applied by wrapping the guide body in `.reader-surface` and reading `data-reading-font` / `data-reading-width` / `data-line-spacing` from `<html>`.
+- **Behaviour:** "Mark as done when I reach the end" (auto-completes once you scroll to the bottom; requires a real scroll so short guides do not self-tick), "Wrap long code lines" (`white-space: pre-wrap` on article `pre`), "Reduce motion" (kills animations/transitions app-wide).
+- **Guide sidebar:** opens Open/Collapsed (same `eatcode-docs-sidebar` key the sidebar already uses) plus a Reset width button for `eatcode-docs-sidebar-width`.
+- New `client/src/hooks/useReaderSettings.js` stores each preference per device, applies it as a `<html>` attribute, syncs across tabs/hook instances, and fires `eatcode:reader-settings`.
+- `client/index.html` applies the stored reader attributes before first paint (no flash).
+- `ArticleView` now exposes `setDoneState` (used by the header tick, sidebar event and auto-complete) and resets the auto-done latch per article; the guide body is wrapped in `.reader-surface`.
+- `Settings.jsx` rewritten with reusable `Choice` and `Toggle` components; all values are predefined presets, no free input.
+- `npm run build` passes; bundle/CSS checks confirm the attribute rules and settings keys ship.

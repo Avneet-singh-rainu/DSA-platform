@@ -39,6 +39,23 @@
           document.documentElement.style.fontSize = sizePx + "px";
           document.documentElement.dataset.fontSize = savedSize;
         }
+        // Reader appearance preferences (Settings → Reading / Behaviour).
+        var readerAttrs = {
+          "eatcode-reading-font": "data-reading-font",
+          "eatcode-reading-width": "data-reading-width",
+          "eatcode-line-spacing": "data-line-spacing",
+          "eatcode-code-wrap": "data-code-wrap",
+          "eatcode-reduce-motion": "data-reduce-motion",
+        };
+        for (var readerKey in readerAttrs) {
+          var readerValue = localStorage.getItem(readerKey);
+          if (readerValue) {
+            document.documentElement.setAttribute(
+              readerAttrs[readerKey],
+              readerValue
+            );
+          }
+        }
       } catch (e) {}
     </script>
   </head>

@@ -1,10 +1,17 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import {
   APP_FONT_SIZES,
   DEFAULT_FONT_SIZE,
   useAppFontSize,
 } from "../hooks/useAppFontSize";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  LINE_SPACING_VALUES,
+  SIDEBAR_STATE_KEY,
+  SIDEBAR_WIDTH_KEY,
+  useReaderSettings,
+} from "../hooks/useReaderSettings";
 
 const Section = ({ title, description, children }) => (
   <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -20,9 +27,109 @@ const Section = ({ title, description, children }) => (
   </section>
 );
 
+// Label + a row of predefined choices. No free-form values anywhere.
+const Choice = ({ label, value, options, onChange, renderHint = true }) => (
+  <div className="py-2.5 first:pt-0 last:pb-0">
+    <div className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+      {label}
+    </div>
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const active = value === option.key;
+        return (
+          <button
+            key={option.key}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option.key)}
+            className={`rounded-lg border px-3 py-1.5 text-sm transition ${
+              active
+                ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800 ring-1 ring-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-200"
+                : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+            }`}
+            title={option.hint}
+          >
+            {option.label}
+            {renderHint && option.hint && (
+              <span className="ml-1.5 hidden text-[0.6875rem] font-normal text-slate-500 sm:inline dark:text-slate-400">
+                {option.hint}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
+
+const Toggle = ({ label, description, checked, onChange }) => (
+  <div className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+    <div className="min-w-0">
+      <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
+        {label}
+      </div>
+      {description && (
+        <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          {description}
+        </p>
+      )}
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        checked
+          ? "bg-emerald-600"
+          : "bg-slate-300 dark:bg-slate-700"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+          checked ? "translate-x-[1.375rem]" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  </div>
+);
+
 const Settings = () => {
   const { theme, setTheme } = useTheme();
   const { size, setSize } = useAppFontSize();
+  const { settings, setSetting, options } = useReaderSettings();
+
+  const [sidebarMode, setSidebarMode] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STATE_KEY) === "collapsed"
+        ? "collapsed"
+        : "open";
+    } catch {
+      return "open";
+    }
+  });
+  const [widthReset, setWidthReset] = useState(false);
+
+  const chooseSidebar = (mode) => {
+    setSidebarMode(mode);
+    try {
+      localStorage.setItem(SIDEBAR_STATE_KEY, mode);
+    } catch {
+      // Storage can be unavailable in private/incognito contexts.
+    }
+  };
+
+  const resetSidebarWidth = () => {
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH));
+      setWidthReset(true);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div className="mx-auto max-w-2xl py-8">
@@ -109,7 +216,7 @@ const Settings = () => {
                   <span className="mt-2 block text-xs font-medium text-slate-700 dark:text-slate-200">
                     {option.label}
                   </span>
-                  <span className="mt-0.5 block text-[10px] text-slate-400 dark:text-slate-500">
+                  <span className="mt-0.5 block text-[0.625rem] text-slate-400 dark:text-slate-500">
                     {option.hint}
                   </span>
                 </button>
@@ -134,13 +241,97 @@ const Settings = () => {
               </button>
             )}
           </div>
+        </Section>
+
+        <Section
+          title="Reading"
+          description="How article copy is set. Applies to guides, never to problem statements."
+        >
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <Choice
+              label="Article font"
+              value={settings.readingFont}
+              options={options.readingFont}
+              onChange={(value) => setSetting("readingFont", value)}
+              renderHint={false}
+            />
+            <Choice
+              label="Line width"
+              value={settings.readingWidth}
+              options={options.readingWidth}
+              onChange={(value) => setSetting("readingWidth", value)}
+            />
+            <Choice
+              label="Line spacing"
+              value={settings.lineSpacing}
+              options={options.lineSpacing}
+              onChange={(value) => setSetting("lineSpacing", value)}
+            />
+          </div>
 
           <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950">
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Preview: this paragraph scales with the setting. Headings, tables
-              and code follow along, so the reading view stays balanced no
-              matter which size you pick.
+            <p
+              className="font-reading text-base text-slate-700 dark:text-slate-200"
+              style={{ lineHeight: LINE_SPACING_VALUES[settings.lineSpacing] }}
+            >
+              Preview: this paragraph uses the article typeface and line spacing
+              you picked. The line width applies to guide pages, where the text
+              column is centred instead of running edge to edge.
             </p>
+          </div>
+        </Section>
+
+        <Section title="Behaviour" description="Small conveniences while reading.">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <Toggle
+              label="Mark as done when I reach the end"
+              description="Automatically ticks a guide once you scroll to its last paragraph. Headers and lists update too."
+              checked={settings.autoComplete}
+              onChange={(value) => setSetting("autoComplete", value)}
+            />
+            <Toggle
+              label="Wrap long code lines"
+              description="Code blocks wrap instead of scrolling sideways. Useful on narrow screens."
+              checked={settings.codeWrap}
+              onChange={(value) => setSetting("codeWrap", value)}
+            />
+            <Toggle
+              label="Reduce motion"
+              description="Turns off animations and transitions across the app."
+              checked={settings.reduceMotion}
+              onChange={(value) => setSetting("reduceMotion", value)}
+            />
+          </div>
+        </Section>
+
+        <Section
+          title="Guide sidebar"
+          description="Defaults for the collapsible sidebar on guide pages."
+        >
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <Choice
+              label="Sidebar opens"
+              value={sidebarMode}
+              options={[
+                { key: "open", label: "Open", hint: "Show the topic list" },
+                { key: "collapsed", label: "Collapsed", hint: "More room for reading" },
+              ]}
+              onChange={chooseSidebar}
+              renderHint={false}
+            />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Sidebar width is set by dragging its edge on a guide page.
+            </span>
+            <button
+              type="button"
+              onClick={resetSidebarWidth}
+              className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              {widthReset ? "Width reset ✓" : "Reset width"}
+            </button>
           </div>
         </Section>
       </div>

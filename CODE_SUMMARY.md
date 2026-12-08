@@ -487,3 +487,29 @@ articles, HTML/TipTap articles, and reader notes):
 - PR #17 (`feat/sidebar-legibility-completed` → `master`): 4 files, +128/−11, **MERGEABLE / CLEAN**.
 - `origin/master` merged after PR #16 landed; `SUMMARY.md` / `CODE_SUMMARY.md` tail conflicts resolved by keeping both sections, build files taken from master so no bundle churn enters the diff.
 - Local `client/build` rebuilt from the merged tree for preview only.
+
+### Settings expansion — Reading, Behaviour, Guide sidebar
+
+#### What was added
+
+- `client/src/hooks/useReaderSettings.js` (new): per-device preferences with an attribute-based application layer.
+  - Fields: `readingFont` (`serif|sans`), `readingWidth` (`full|comfortable|narrow`), `lineSpacing` (`tight|normal|relaxed`), `codeWrap` (bool), `reduceMotion` (bool), `autoComplete` (bool).
+  - Storage keys `eatcode-reading-font`, `eatcode-reading-width`, `eatcode-line-spacing`, `eatcode-code-wrap`, `eatcode-reduce-motion`, `eatcode-auto-complete`; applied as `data-reading-font` etc. on `<html>` (all except `autoComplete`, which has no attribute).
+  - `readReaderSettings`, `applyReaderSettings`, `useReaderSettings`, `SIDEBAR_STATE_KEY`, `SIDEBAR_WIDTH_KEY`, `DEFAULT_SIDEBAR_WIDTH`; writes on change, syncs via `storage` + `eatcode:reader-settings`, equality check prevents feedback loops.
+- `client/index.html`: the pre-paint script now also copies stored reader keys to their `data-*` attributes, so an article never flashes the default typeface/width/spacing.
+- `client/src/index.css`:
+  - `[data-reading-font="sans"] .reader-surface .font-reading` → system sans, zero letter-spacing (scoped to articles).
+  - `[data-reading-width="comfortable|narrow"] .reader-surface .markdown-body` → 44rem / 34rem max-width, auto margins.
+  - `[data-line-spacing="tight|relaxed"] .reader-surface .markdown-body` → 1.55 / 2.
+  - `[data-code-wrap="on"] .reader-surface .markdown-body pre` → `pre-wrap` + `anywhere`.
+  - `[data-reduce-motion="on"] *` → near-zero animation/transition durations, `scroll-behavior: auto`.
+- `client/src/pages/Settings.jsx`: new `Choice` and `Toggle` primitives; sections **Reading** (font, line width, line spacing + live preview), **Behaviour** (auto-mark done, wrap code, reduce motion), **Guide sidebar** (Open/Collapsed via the sidebar’s existing storage key, Reset width).
+- `client/src/components/ArticleView.jsx`:
+  - `setDoneState(next)` as a `useCallback`, shared by `toggleDone`, the `eatcode:completed` event and auto-complete.
+  - Auto-complete effect watches both card and window scroll, requires at least one scroll, latches via `autoDoneRef`, resets on article `key` change.
+  - Article body wrapped in `<div className="reader-surface">` so width/spacing are article-only.
+
+#### Verification
+
+- `npm run build` passes; built CSS contains `data-reading-font`, `data-reading-width`, `data-code-wrap`, `data-reduce-motion`, `reader-surface`; built JS contains the storage keys and the new Settings copy.
+- No in-browser testing per project convention.
