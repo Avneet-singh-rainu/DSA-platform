@@ -17,9 +17,13 @@ import Stats from "./pages/Stats";
 import Settings from "./pages/Settings";
 import ScrollToTop from "./components/ScrollToTop";
 import useVisitBeacon from "./hooks/useVisitBeacon";
+import useZenMode from "./hooks/useZenMode";
+import Toaster from "./components/Toaster";
+import CommandPalette from "./components/CommandPalette";
 
 const App = () => {
   useVisitBeacon();
+  useZenMode();
   return (
     <div className="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-200 min-h-screen min-w-full relative">
       <Navbar />
@@ -50,6 +54,8 @@ const App = () => {
           </Routes>
         </Suspense>
       </div>
+      <CommandPalette />
+      <Toaster />
     </div>
   );
 };

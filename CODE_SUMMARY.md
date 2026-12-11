@@ -513,3 +513,51 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `npm run build` passes; built CSS contains `data-reading-font`, `data-reading-width`, `data-code-wrap`, `data-reduce-motion`, `reader-surface`; built JS contains the storage keys and the new Settings copy.
 - No in-browser testing per project convention.
+
+## 2026-12-11 — Reader navigation, menu progress, zen mode, palette, TOC, toasts, comfort extras
+
+### What was added
+
+- `client/src/utils/toast.js` + `client/src/components/Toaster.jsx`
+  - `toast(message, { actionLabel, onAction, duration })` dispatches `eatcode:toast`; `<Toaster />` (mounted in `App`) renders up to 3 bottom-centre toasts with a one-shot Undo and auto-dismiss.
+  - Wired to bookmark toggles (`TrackDocs`), done toggles and auto-complete (`ArticleView`), and "clear formatting" (`MarkdownContent`).
+- `client/src/components/CommandPalette.jsx`
+  - Ctrl/⌘+K or the navbar/mobile search button (`eatcode:palette-open`) opens a cached list of pages, tracks, guides and problems from `fetchTracks()` + `fetchAllTopics()`.
+  - Arrow/Enter keyboard flow, recent picks (`eatcode-palette-recents`, max 5), track navigation, guide navigation via router state `{ guideId }`, problem deep links.
+- `client/src/hooks/useZenMode.js`
+  - Applies `data-zen="on"` on `<html>`, listens for `eatcode:zen-toggle`, toggles on `Z` and exits on Esc; ignores inputs/contenteditable.
+- `client/src/index.css`
+  - Zen rules hide `[data-app-chrome]`, `[data-docs-sidebar]` and `[data-docs-chrome]`.
+  - `.reading-ruler` band (light/dark), Atkinson Hyperlegible rule, justified text, hyphenation, and heading `scroll-margin-top`.
+- `client/src/index.html`
+  - Loads Atkinson Hyperlegible; pre-paint script also applies `data-text-align`, `data-hyphenate`, `data-reading-ruler`.
+- `client/src/hooks/useReaderSettings.js`
+  - `TEXT_ALIGNS` plus `textAlign`, `hyphenate`, `readingRuler` fields; `legible` font option; `textAlign` in `options`.
+- `client/src/pages/Settings.jsx`
+  - Reading gains **Text alignment**; Behaviour gains **Hyphenate long words** and **Reading ruler**; preview reflects alignment/hyphenation.
+- `client/src/components/MarkdownContent.jsx`
+  - `headingSlug` helper, new `onHeadings` prop, an effect that assigns unique heading ids and reports `{ id, text, level }`; clear-formatting now raises an undoable toast.
+- `client/src/components/ArticleView.jsx`
+  - TOC state from `onHeadings`, collapsible "On this page" card, anchor scrolling.
+  - Reading ruler pointer tracking (fine-pointer devices only).
+  - Zen button in the header; listens for `eatcode:toggle-done` / `eatcode:toggle-bookmark`.
+  - `setDoneState` emits an undoable toast; `setDoneStateRef` lets Undo re-enter it; per-article reset clears TOC/ruler.
+  - Progress updates dispatch `eatcode:progress` for the sidebar.
+- `client/src/components/TrackDocs.jsx`
+  - `initialId` prop for palette navigation; last-read-per-track (`eatcode-last-guide:<track>`).
+  - Expanded groups persisted in `eatcode-docs-groups`; active guide scrolled into view (`data-guide-id`).
+  - Keyboard layer (J/K/D/B///?), help sheet, `/?` button in the sidebar header.
+  - Progress map from `eatcode-progress:<id>`, `eatcode:progress` listener, "Continue reading" block, per-guide progress bar, completed-count bar.
+  - Prev/Next footer; bookmark toast; `data-docs-sidebar` / `data-docs-chrome` markers for zen.
+- `client/src/pages/TrackTopics.jsx`
+  - Passes `location.state.guideId` as `initialId`; skeleton loading rows.
+- `client/src/pages/Topics.jsx` — skeleton track cards.
+- `client/src/components/Navbar.jsx`
+  - `data-app-chrome` on the header; desktop search button (⌘K) and mobile search icon dispatch `eatcode:palette-open`.
+- `client/src/App.jsx`
+  - Mounts `useZenMode()`, `<CommandPalette />` and `<Toaster />`.
+
+### Verification
+
+- `npm run build` passes; bundle contains the palette event, toasts, progress event, sidebar markers, Atkinson font, "On this page", "Keyboard shortcuts" and "Continue reading".
+- No browser testing per project convention; owner verifies locally.

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 export const READING_FONTS = [
   { key: "serif", label: "Serif", hint: "Book-like, the default" },
   { key: "sans", label: "Sans", hint: "Same font as the UI" },
+  { key: "legible", label: "Legible", hint: "Atkinson Hyperlegible" },
 ];
 
 export const READING_WIDTHS = [
@@ -20,6 +21,11 @@ export const LINE_SPACINGS = [
   { key: "tight", label: "Tight", hint: "More text on screen" },
   { key: "normal", label: "Normal", hint: "Balanced" },
   { key: "relaxed", label: "Relaxed", hint: "Airier paragraphs" },
+];
+
+export const TEXT_ALIGNS = [
+  { key: "left", label: "Left", hint: "Ragged right edge" },
+  { key: "justify", label: "Justified", hint: "Even both edges" },
 ];
 
 export const LINE_SPACING_VALUES = {
@@ -44,6 +50,23 @@ const FIELDS = {
     key: "eatcode-line-spacing",
     attr: "data-line-spacing",
     fallback: "normal",
+  },
+  textAlign: {
+    key: "eatcode-text-align",
+    attr: "data-text-align",
+    fallback: "left",
+  },
+  hyphenate: {
+    key: "eatcode-hyphenate",
+    attr: "data-hyphenate",
+    fallback: "off",
+    boolean: true,
+  },
+  readingRuler: {
+    key: "eatcode-reading-ruler",
+    attr: "data-reading-ruler",
+    fallback: "off",
+    boolean: true,
   },
   codeWrap: {
     key: "eatcode-code-wrap",
@@ -83,6 +106,7 @@ const fromStored = (field, stored) => {
     readingFont: READING_FONTS,
     readingWidth: READING_WIDTHS,
     lineSpacing: LINE_SPACINGS,
+    textAlign: TEXT_ALIGNS,
   }[field] || [];
   return valid.some((option) => option.key === stored)
     ? stored
@@ -167,6 +191,7 @@ export function useReaderSettings() {
       readingFont: READING_FONTS,
       readingWidth: READING_WIDTHS,
       lineSpacing: LINE_SPACINGS,
+      textAlign: TEXT_ALIGNS,
     }),
     []
   );
