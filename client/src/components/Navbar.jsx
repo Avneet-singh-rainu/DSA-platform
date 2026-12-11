@@ -71,11 +71,19 @@ const Navbar = () => {
     navigate(to);
   };
 
+  const openPalette = () => {
+    setOpen(false);
+    window.dispatchEvent(new CustomEvent("eatcode:palette-open"));
+  };
+
   const menuItem =
     "w-full text-left px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800";
 
   return (
-    <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <header
+      data-app-chrome
+      className="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/90 backdrop-blur border-b border-slate-200 dark:border-slate-800"
+    >
       <div className="w-full px-4 h-14 flex items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-2 shrink-0">
           <span className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white text-sm font-bold">
@@ -97,6 +105,18 @@ const Navbar = () => {
 
         {/* Desktop auth */}
         <div className="hidden md:flex items-center gap-2">
+          <button
+            onClick={openPalette}
+            title="Search everything (Ctrl/⌘ K)"
+            aria-label="Search everything"
+            className="hidden lg:flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-500 transition hover:bg-slate-200 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
+            <span aria-hidden="true">⌕</span>
+            <span>Search</span>
+            <kbd className="rounded border border-slate-200 px-1 py-0.5 text-[10px] text-slate-400 dark:border-slate-600 dark:text-slate-500">
+              ⌘K
+            </kbd>
+          </button>
           <button
             onClick={() => go("/settings")}
             title="Settings"
@@ -160,6 +180,15 @@ const Navbar = () => {
 
         {/* Mobile toggle */}
         <div className="md:hidden flex items-center gap-1">
+          <button
+            onClick={openPalette}
+            aria-label="Search everything"
+            className="text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white p-2"
+          >
+            <span aria-hidden="true" className="text-lg leading-none">
+              ⌕
+            </span>
+          </button>
           <button
             onClick={toggle}
             aria-label="Toggle theme"

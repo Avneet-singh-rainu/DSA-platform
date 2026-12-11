@@ -400,3 +400,19 @@
 - `ArticleView` now exposes `setDoneState` (used by the header tick, sidebar event and auto-complete) and resets the auto-done latch per article; the guide body is wrapped in `.reader-surface`.
 - `Settings.jsx` rewritten with reusable `Choice` and `Toggle` components; all values are predefined presets, no free input.
 - `npm run build` passes; bundle/CSS checks confirm the attribute rules and settings keys ship.
+
+## 2026-12-11 — Reader navigation, menu progress, zen mode, palette, TOC, toasts, comfort extras
+
+- **Reader navigation:** Prev/Next buttons under every guide, J/K to move, D to tick done, B to bookmark, `/` to focus search, `?` for a shortcut sheet. The sidebar remembers expanded groups and scrolls the current guide into view.
+- **Menu progress:** the sidebar now shows a thin progress bar on partially-read guides, a "Continue reading" block with the three most recent in-progress guides, and an "x of y done" bar under the search box. The last guide read per track reopens automatically.
+- **Zen mode:** a ⤢ button (or Z) hides the navbar and sidebar; Esc restores them.
+- **Command palette:** Ctrl/⌘+K (or the navbar search button) jumps to any page, track, guide or problem, with recent picks.
+- **Table of contents:** guides get a collapsible "On this page" list built from their headings, with anchor scrolling.
+- **Toasts with Undo:** bookmark, done and clear-formatting actions confirm with an undoable toast; track and explore loading states are skeletons instead of bare text.
+- **Comfort extras:** Atkinson Hyperlegible font option, left/justified alignment, optional hyphenation, and a reading ruler band that follows the pointer.
+- All preferences stay per-device, predefined presets only; no backend changes. `npm run build` passes.
+
+### Follow-up — PR opened
+
+- Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
+- PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
