@@ -574,3 +574,8 @@ articles, HTML/TipTap articles, and reader notes):
 - Verified Vite transforms `App.jsx`, `CommandPalette.jsx`, `Toaster.jsx`, `useZenMode.js`, `TrackDocs.jsx`, `ArticleView.jsx`, `MarkdownContent.jsx`, `Settings.jsx` and `index.css` with HTTP 200; `/api/topics/tracks` responds with the CORS origin `http://localhost:5173`.
 - Article tracks for manual testing: Agentic AI (94), Azure (41), OAuth2 (10), DevOps (8), SOLID (5).
 - No application code changed.
+
+### Rich-text question (no code changes)
+
+- No source edits. Reviewed `client/src/components/TipTapEditor.jsx` (MIT TipTap editor used by Admin), `MarkdownContent.jsx` reader formatting (highlight, bold, italic, size ranges via `useSyncedAnnotation("format", ...)`), and `NoteBody` (Markdown-rendered notes).
+- Logged the licensing/capability answer for future reference.

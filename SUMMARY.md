@@ -422,3 +422,8 @@
 - API: `node index.js` in `server/` on http://localhost:5000 (health: `{"status":"ok","db":"connected"}`).
 - Client: Vite dev server on http://127.0.0.1:5173 (all changed modules transform with HTTP 200).
 - Article tracks available for testing: Agentic AI, Azure, OAuth2, DevOps, SOLID. No code changes in this step.
+
+## 2026-12-11 — Rich-text question (no code changes)
+
+- Confirmed rich text is already available for free: TipTap (MIT, self-hosted) powers the Admin article editor, and readers can bold/italic/resize/highlight selected guide text with the floating selection toolbar (persisted per user). Notes render Markdown today.
+- No application code changed; only this log entry.
