@@ -15,6 +15,7 @@ import "highlight.js/styles/github-dark-dimmed.css";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import remarkColorText from "../utils/remarkColorText";
 import { annotationStatusLabel } from "../utils/annotations";
+import { toast } from "../utils/toast";
 import { isHtmlContent } from "../utils/contentFormat";
 import {
   createTextWalker,
@@ -35,6 +36,16 @@ export const HIGHLIGHT_COLORS = [
 ];
 
 const PALETTE_WIDTH = 444;
+
+const headingSlug = (text) =>
+  (text || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 64) || "section";
 
 // Shared highlighter for HTML articles (the Markdown path goes through
 // rehype-highlight with the same language subset).
@@ -1162,7 +1173,13 @@ const noteText = (element) => {
 
 // Shared markdown renderer. Selecting text pops up a colour palette; right
 // clicking a block adds a standalone note that renders inline as markdown.
-const MarkdownContent = ({ content, images = [], className = "", storageKey }) => {
+const MarkdownContent = ({
+  content,
+  images = [],
+  className = "",
+  storageKey,
+  onHeadings,
+}) => {
   const contentRef = useRef(null);
   const wrapRef = useRef(null);
   const popoverRef = useRef(null);
@@ -1213,6 +1230,30 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       )
     );
   }, [noteList, setNotes, storageKey]);
+
+  // Give every heading a stable id and report the outline to the parent, which
+  // renders the "On this page" table of contents. Runs after each render since
+  // react-markdown rebuilds the nodes when the article content changes.
+  useEffect(() => {
+    if (!onHeadings) return;
+    const root = contentRef.current;
+    if (!root) return;
+    const used = new Set();
+    const headings = [];
+    root.querySelectorAll("h1, h2, h3, h4").forEach((node) => {
+      if (node.closest("[data-note-ui]")) return;
+      const text = (node.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text) return;
+      const base = headingSlug(text);
+      let id = base;
+      let suffix = 2;
+      while (used.has(id)) id = `${base}-${suffix++}`;
+      used.add(id);
+      if (node.id !== id) node.id = id;
+      headings.push({ id, text, level: Number(node.tagName.slice(1)) });
+    });
+    onHeadings(headings);
+  }, [content, onHeadings]);
 
   const [popover, setPopover] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -1322,6 +1363,10 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     commitFormats(next);
     setArticleFontScale("md");
     restoreFormatSelection(offsets.start, offsets.end);
+    toast("Formatting cleared from the selection", {
+      actionLabel: "Undo",
+      onAction: () => commitFormats(list),
+    });
   };
 
   const saveNote = useCallback(

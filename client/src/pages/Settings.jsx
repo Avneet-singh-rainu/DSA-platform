@@ -267,12 +267,23 @@ const Settings = () => {
               options={options.lineSpacing}
               onChange={(value) => setSetting("lineSpacing", value)}
             />
+            <Choice
+              label="Text alignment"
+              value={settings.textAlign}
+              options={options.textAlign}
+              onChange={(value) => setSetting("textAlign", value)}
+              renderHint={false}
+            />
           </div>
 
           <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950">
             <p
               className="font-reading text-base text-slate-700 dark:text-slate-200"
-              style={{ lineHeight: LINE_SPACING_VALUES[settings.lineSpacing] }}
+              style={{
+                lineHeight: LINE_SPACING_VALUES[settings.lineSpacing],
+                textAlign: settings.textAlign,
+                hyphens: settings.hyphenate ? "auto" : "none",
+              }}
             >
               Preview: this paragraph uses the article typeface and line spacing
               you picked. The line width applies to guide pages, where the text
@@ -294,6 +305,18 @@ const Settings = () => {
               description="Code blocks wrap instead of scrolling sideways. Useful on narrow screens."
               checked={settings.codeWrap}
               onChange={(value) => setSetting("codeWrap", value)}
+            />
+            <Toggle
+              label="Hyphenate long words"
+              description="Splits long words at line ends so justified text keeps an even edge."
+              checked={settings.hyphenate}
+              onChange={(value) => setSetting("hyphenate", value)}
+            />
+            <Toggle
+              label="Reading ruler"
+              description="A soft band follows the pointer so your eye keeps its place in dense paragraphs."
+              checked={settings.readingRuler}
+              onChange={(value) => setSetting("readingRuler", value)}
             />
             <Toggle
               label="Reduce motion"

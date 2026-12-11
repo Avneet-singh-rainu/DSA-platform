@@ -6,6 +6,8 @@ import DrawingBoard from "./DrawingBoard";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
 import useBookmarks from "../hooks/useBookmarks";
 import { useReaderSettings } from "../hooks/useReaderSettings";
+import { toggleZen } from "../hooks/useZenMode";
+import { toast } from "../utils/toast";
 import { caretRectAt, textLength, textOffsetAt } from "../utils/textPosition";
 import api from "../utils/authApi";
 import fetchUserByid from "../utils/fetchUserById";
@@ -72,6 +74,14 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
 
   const { settings: readerSettings } = useReaderSettings();
   const autoDoneRef = useRef(false);
+  const setDoneStateRef = useRef(null);
+  const [toc, setToc] = useState([]);
+  const [rulerY, setRulerY] = useState(null);
+  const handleHeadings = useCallback((next) => setToc(next), []);
+  const tocItems = useMemo(
+    () => toc.filter((heading) => heading.level >= 2),
+    [toc]
+  );
 
   // Articles reuse the same completion list as problems, so a finished read
   // shows its tick in the track list and dashboard, and syncs across devices.
@@ -109,6 +119,10 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
             detail: { id: key, done: next },
           })
         );
+        toast(next ? "Marked as done" : "Marked as not done", {
+          actionLabel: "Undo",
+          onAction: () => setDoneStateRef.current?.(!next),
+        });
       } catch (e) {
         setIsDone(!next);
         window.dispatchEvent(
@@ -121,6 +135,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     },
     [myId, key, navigate]
   );
+  setDoneStateRef.current = setDoneState;
 
   const toggleDone = () => {
     if (!myId) {
@@ -129,6 +144,21 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     }
     setDoneState(!isDone);
   };
+
+  // The sidebar (or a keyboard shortcut) can ask the article to toggle its
+  // tick or star without duplicating the API logic.
+  useEffect(() => {
+    const onDone = () => toggleDone();
+    const onBookmark = () => {
+      toggleBookmark();
+    };
+    window.addEventListener("eatcode:toggle-done", onDone);
+    window.addEventListener("eatcode:toggle-bookmark", onBookmark);
+    return () => {
+      window.removeEventListener("eatcode:toggle-done", onDone);
+      window.removeEventListener("eatcode:toggle-bookmark", onBookmark);
+    };
+  });
 
   // "Mark as done when I reach the end": the article page scrolls with the
   // window on small screens and inside the card on desktop, so watch both.
@@ -169,6 +199,35 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       window.removeEventListener("resize", check);
     };
   }, [readerSettings.autoComplete, myId, key, isDone, setDoneState]);
+
+  // Optional reading ruler: a soft band that follows a fine pointer over the
+  // article. Touch-only devices are skipped.
+  useEffect(() => {
+    if (!readerSettings.readingRuler) {
+      setRulerY(null);
+      return undefined;
+    }
+    const card = cardRef.current;
+    if (!card) return undefined;
+    if (
+      typeof window.matchMedia === "function" &&
+      !window.matchMedia("(hover: hover)").matches
+    ) {
+      return undefined;
+    }
+    const onMove = (event) => {
+      const rect = card.getBoundingClientRect();
+      const y = event.clientY - rect.top + card.scrollTop;
+      setRulerY(y >= 0 && y <= card.scrollHeight ? y : null);
+    };
+    const clear = () => setRulerY(null);
+    card.addEventListener("pointermove", onMove);
+    card.addEventListener("pointerleave", clear);
+    return () => {
+      card.removeEventListener("pointermove", onMove);
+      card.removeEventListener("pointerleave", clear);
+    };
+  }, [readerSettings.readingRuler]);
 
   const images = useMemo(
     () => (data.exampleImages || []).filter(Boolean),
@@ -225,8 +284,18 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         percent: clamp(Math.round((next / total) * 100), 0, 100),
         updatedAt: new Date().toISOString(),
       });
+      // The guide sidebar shows a progress bar per article.
+      window.dispatchEvent(
+        new CustomEvent("eatcode:progress", {
+          detail: {
+            id: key,
+            percent: clamp(Math.round((next / total) * 100), 0, 100),
+            updatedAt: new Date().toISOString(),
+          },
+        })
+      );
     },
-    [setProgress]
+    [setProgress, key]
   );
 
   // As the reader scrolls, keep the mark at the furthest line they have
@@ -269,6 +338,8 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     setMarkerTop(null);
     setMarkerOffscreen(false);
     setResumeReady(false);
+    setRulerY(null);
+    setToc([]);
     autoDoneRef.current = false;
   }, [key]);
 
@@ -459,6 +530,15 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
           >
             <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
           </button>
+          <button
+            type="button"
+            onClick={toggleZen}
+            title="Zen mode (Z)"
+            aria-label="Toggle zen mode"
+            className="rounded-full p-2 text-xl leading-none text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            <span aria-hidden="true">⤢</span>
+          </button>
         </div>
       </div>
 
@@ -488,6 +568,39 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
         </p>
       )}
 
+      {data.content && tocItems.length >= 2 && (
+        <details
+          open={tocItems.length <= 8}
+          className="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900/60"
+        >
+          <summary className="cursor-pointer select-none text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
+            On this page
+            <span className="ml-1.5 text-slate-400 dark:text-slate-500">
+              ({tocItems.length})
+            </span>
+          </summary>
+          <ol className="mt-1.5 space-y-0.5">
+            {tocItems.map((heading) => (
+              <li
+                key={heading.id}
+                style={{ paddingLeft: `${(heading.level - 2) * 0.75}rem` }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const node = document.getElementById(heading.id);
+                    node?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="w-full rounded px-1.5 py-1 text-left text-[0.8125rem] leading-snug text-slate-600 transition hover:bg-white hover:text-emerald-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-emerald-200"
+                >
+                  {heading.text}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+
       {data.content && (
         <div className="reader-surface">
           <MarkdownContent
@@ -495,6 +608,7 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
             images={images}
             className="mt-2 text-[1.1875rem] sm:text-[1.25rem]"
             storageKey={key}
+            onHeadings={handleHeadings}
           />
         </div>
       )}
@@ -550,6 +664,18 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
             height="100%"
           />
         </div>
+      )}
+
+      {rulerY != null && (
+        <div
+          aria-hidden="true"
+          className="reading-ruler pointer-events-none absolute inset-x-2 z-[5] rounded-md print:hidden"
+          style={{
+            top: rulerY,
+            height: "1.9em",
+            transform: "translateY(-50%)",
+          }}
+        />
       )}
 
       {hasProgress && markerTop != null && (
