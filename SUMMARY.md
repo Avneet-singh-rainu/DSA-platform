@@ -416,3 +416,15 @@
 
 - Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
 - PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
+
+## 2026-12-11 - Rich-text paste in notes and the article editor
+
+- **What changed:** copying a formatted answer (ChatGPT, Google Docs, Notion, a web page) and pasting it into an EatCode editor now keeps the formatting instead of collapsing to plain text. Reader notes use a compact visual editor, so the paste and the saved note look the same.
+- **Notes editor:** editing a note opens a small TipTap editor with a toolbar (bold, italic, strikethrough, two heading sizes, bullet/numbered list, quote, inline code, code block, link, clear formatting). ⌘/Ctrl+Enter saves, Esc cancels. Notes are still stored as **Markdown**, so the existing renderer, title extraction, search, annotations and sync are unchanged.
+- **Paste handling:** the clipboard's HTML flavour is sanitised (scripts, styles, iframes, forms, event handlers and `javascript:` links removed) and normalised before it reaches the editor: ChatGPT/Docs wrapper divs and line-per-`<code>` blocks become a single fenced code block with its language, style-only bold/italic become real marks, background colours become highlights, and tables/links/images survive.
+- **Colour syntax round-trip:** `==yellow:text==` and `++red:text++` still work. The sanitizer moves colour and highlight styles into the shape TipTap stores, and the Markdown conversion puts emphasis inside the colour token (`**++red:text++**`, not `++red:**text**++`), so re-opening and saving a note leaves it unchanged.
+- **Article editor:** the Admin TipTap editor now applies the same normalisation to pasted HTML, keeps pasted markup when the clipboard also carries an image file, and the helper text mentions formatted paste.
+- **Safety:** images pasted into notes must be ordinary URLs (inline `data:` images are not accepted from the clipboard and SVG data URLs are rejected everywhere), links must use `http(s)`, `mailto:`, `tel:` or a relative path, and table spans/alt/title are the only other attributes kept.
+- **Implementation:** new `client/src/utils/clipboardHtml.js` (sanitiser + Turndown/GMF conversion) and `client/src/components/NoteEditor.jsx`; `MarkdownContent.jsx` renders note tables/images and swaps the textarea for the editor; `index.css` gains compact `.note-editor` typography. Two MIT dependencies added: `turndown` and `turndown-plugin-gfm`.
+- No backend or schema changes, nothing paid, no preset text sizes changed. `npm run build` passes.
+- Manual test: open any guide, add or edit a note, paste a formatted ChatGPT reply, check headings/bold/lists/code/table appear, save, reload - the note still shows the formatting. Repeat in Admin > article editor.
