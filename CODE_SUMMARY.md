@@ -561,3 +561,9 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `npm run build` passes; bundle contains the palette event, toasts, progress event, sidebar markers, Atkinson font, "On this page", "Keyboard shortcuts" and "Continue reading".
 - No browser testing per project convention; owner verifies locally.
+
+### Follow-up — PR opened
+
+- PR #18 (`feat/reader-ux` → `master`): 17 files, +1245/−18, **MERGEABLE / CLEAN**; deploy preview passed.
+- Base is `master` @ `2bee076` (PR #17 squash). The equivalent commit also exists on the merged `feat/sidebar-legibility-completed` branch as `0f0ee20`; PR #18 carries the rebased copy `40705a1`.
+- Local `client/build` is tracked on `master` (PR #15 not merged yet), was rebuilt for preview only, and is not part of the diff.

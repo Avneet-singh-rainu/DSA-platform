@@ -411,3 +411,8 @@
 - **Toasts with Undo:** bookmark, done and clear-formatting actions confirm with an undoable toast; track and explore loading states are skeletons instead of bare text.
 - **Comfort extras:** Atkinson Hyperlegible font option, left/justified alignment, optional hyphenation, and a reading ruler band that follows the pointer.
 - All preferences stay per-device, predefined presets only; no backend changes. `npm run build` passes.
+
+### Follow-up — PR opened
+
+- Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
+- PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
