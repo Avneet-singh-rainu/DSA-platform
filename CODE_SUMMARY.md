@@ -594,3 +594,9 @@ articles, HTML/TipTap articles, and reader notes):
 - WYSIWYG test with TipTap: pasted HTML survives parsing; `**++red:text++**` and `***++red:text++***` keep emphasis inside the colour token; tables regain a GFM header row after TipTap's colgroup.
 - `npm run build` passes; bundle contains "Paste from ChatGPT", `note-editor`, `transformPastedHTML` and the Turndown runtime.
 - No browser testing per project convention; owner verifies locally.
+
+### Follow-up - PR opened
+
+- PR #19 (`feat/note-rich-paste` -> `master`): 9 files, +848/-48, **MERGEABLE / CLEAN**; Netlify deploy preview passed.
+- Branched from `master` @ `37e69d0` (PR #18 squash) because #18 merged before this work was pushed.
+- Local `client/build` was rebuilt for the preview only and is not committed.

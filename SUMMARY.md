@@ -428,3 +428,9 @@
 - **Implementation:** new `client/src/utils/clipboardHtml.js` (sanitiser + Turndown/GMF conversion) and `client/src/components/NoteEditor.jsx`; `MarkdownContent.jsx` renders note tables/images and swaps the textarea for the editor; `index.css` gains compact `.note-editor` typography. Two MIT dependencies added: `turndown` and `turndown-plugin-gfm`.
 - No backend or schema changes, nothing paid, no preset text sizes changed. `npm run build` passes.
 - Manual test: open any guide, add or edit a note, paste a formatted ChatGPT reply, check headings/bold/lists/code/table appear, save, reload - the note still shows the formatting. Repeat in Admin > article editor.
+
+### Follow-up - PR opened
+
+- Opened **PR #19** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/19 - 9 files, **+848/-48**, **MERGEABLE / CLEAN**, Netlify deploy preview passed (https://deploy-preview-19--eatcode.netlify.app).
+- PR #18 was already merged (`37e69d0`) when this batch finished, so the work was committed on a fresh branch from `master` (`feat/note-rich-paste`).
+- `client/build/**` was rebuilt locally for the preview only and is not part of the diff.
