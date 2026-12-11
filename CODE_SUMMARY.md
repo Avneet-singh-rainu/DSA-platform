@@ -567,3 +567,10 @@ articles, HTML/TipTap articles, and reader notes):
 - PR #18 (`feat/reader-ux` → `master`): 17 files, +1245/−18, **MERGEABLE / CLEAN**; deploy preview passed.
 - Base is `master` @ `2bee076` (PR #17 squash). The equivalent commit also exists on the merged `feat/sidebar-legibility-completed` branch as `0f0ee20`; PR #18 carries the rebased copy `40705a1`.
 - Local `client/build` is tracked on `master` (PR #15 not merged yet), was rebuilt for preview only, and is not part of the diff.
+
+### Local run — dev servers
+
+- Started `server` (`node index.js`, port 5000; `/health` reports DB connected) and the client Vite dev server (`127.0.0.1:5173`).
+- Verified Vite transforms `App.jsx`, `CommandPalette.jsx`, `Toaster.jsx`, `useZenMode.js`, `TrackDocs.jsx`, `ArticleView.jsx`, `MarkdownContent.jsx`, `Settings.jsx` and `index.css` with HTTP 200; `/api/topics/tracks` responds with the CORS origin `http://localhost:5173`.
+- Article tracks for manual testing: Agentic AI (94), Azure (41), OAuth2 (10), DevOps (8), SOLID (5).
+- No application code changed.

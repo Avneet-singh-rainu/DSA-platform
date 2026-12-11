@@ -416,3 +416,9 @@
 
 - Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
 - PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
+
+### Local run — dev servers
+
+- API: `node index.js` in `server/` on http://localhost:5000 (health: `{"status":"ok","db":"connected"}`).
+- Client: Vite dev server on http://127.0.0.1:5173 (all changed modules transform with HTTP 200).
+- Article tracks available for testing: Agentic AI, Azure, OAuth2, DevOps, SOLID. No code changes in this step.
