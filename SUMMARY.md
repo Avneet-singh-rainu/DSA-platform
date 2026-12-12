@@ -479,3 +479,14 @@
 - `npm run build` passes.
 - Both dev servers running: API on :5000, Vite on :5173 with HMR.
 - No browser testing per project convention; owner verifies locally at http://localhost:5173/topics/agentic%20ai.
+
+## 2026-12-12 - Fix gap between sidebar and main article
+
+- `client/src/components/TrackDocs.jsx` — Replaced `lg:ml-[var(--sidebar-w)]` with inline `style={{ marginLeft: sidebarWidth }}` on the article wrapper. Tailwind's `ml-[var(--sidebar-w)]` arbitrary value wasn't reliably resolving, so the article margin didn't match the sidebar width, creating a visible gap. Both now use the same `sidebarWidth` state variable so they stay perfectly in sync.
+- `client/src/components/ArticleView.jsx` — Reduced `lg:p-8` → `lg:p-4` internal card padding since ArticleView is only rendered inside the sidebar context, reducing extra space between the sidebar edge and article content.
+
+### Verification
+
+- `npm run build` passes.
+- Vite dev server running with HMR at http://localhost:5173 — changes are live.
+- No browser testing per project convention; owner verifies locally.
