@@ -102,6 +102,17 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
     };
   }, [myId, key]);
 
+  // The sidebar has its own done buttons; mirror them on the open article so
+  // its header tick does not go stale.
+  useEffect(() => {
+    const onCompleted = (event) => {
+      if (String(event.detail?.id) !== String(key)) return;
+      setIsDone(Boolean(event.detail?.done));
+    };
+    window.addEventListener("eatcode:completed", onCompleted);
+    return () => window.removeEventListener("eatcode:completed", onCompleted);
+  }, [key]);
+
   // Shared by the header tick, the sidebar list and the "auto-mark done when
   // you reach the end" preference.
   const setDoneState = useCallback(
@@ -602,7 +613,10 @@ const ArticleView = ({ data, bookmarked, onToggleBookmark }) => {
       )}
 
       {data.content && (
-        <div className="reader-surface">
+        // `key` forces a clean remount when the article changes so the
+        // manually applied format wrappers (bold/italic/size spans) never
+        // conflict with React's reconciliation of the markdown tree.
+        <div className="reader-surface" key={key}>
           <MarkdownContent
             content={data.content}
             images={images}

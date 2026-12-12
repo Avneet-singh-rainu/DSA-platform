@@ -431,6 +431,14 @@
 
 ### Follow-up - PR opened
 
-- Opened **PR #19** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/19 - 9 files, **+848/-48**, **MERGEABLE / CLEAN**, Netlify deploy preview passed (https://deploy-preview-19--eatcode.netlify.app).
+- Opened **PR #19** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/19 - 9 files, **+848/−48**, **MERGEABLE / CLEAN**, Netlify deploy preview passed (https://deploy-preview-19--eatcode.netlify.app).
 - PR #18 was already merged (`37e69d0`) when this batch finished, so the work was committed on a fresh branch from `master` (`feat/note-rich-paste`).
 - `client/build/**` was rebuilt locally for the preview only and is not part of the diff.
+
+## 2026-12-12 - Sidebar: numeric progress and per-guide done toggle + blank-page fix
+
+- **Progress bars → numbers:** removed the bar under the "x/y done" counter; shows "x/y done" and "z%" side by side. Replaced the faint per-guide progress line with a small rounded percentage badge.
+- **Mark as done from the sidebar:** every guide row gets a toggle button beside its bookmark star — empty circle until done, green tick when done. Uses the same `/user/:id/complete/:key` endpoint as the article header and D shortcut. Announces `eatcode:completed` so the open article's header tick updates immediately, with an undoable toast. Not signed in? Redirects to `/login`.
+- `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
+- **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
+- `npm run build` passes.
