@@ -654,3 +654,8 @@ articles, HTML/TipTap articles, and reader notes):
 - `client/src/components/ArticleView.jsx` — Reduced internal card padding from `lg:p-8` to `lg:p-4` (32px → 16px) since ArticleView is only used inside the sidebar context, reducing extra space between the sidebar edge and article content.
 - `npm run build` passes.
 - No browser testing per project convention; owner verifies locally at http://localhost:5173/topics/agentic%20ai.
+
+### Follow-up - PR opened
+
+- Opened **PR #22** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/22 - 7 files, **+81/−46**, **MERGEABLE / CLEAN**; Netlify deploy preview passed (https://deploy-preview-22--eatcode.netlify.app).
+- Fixes: cache stale on login/logout (reload after login/logout), sidebar full height/width (lg:h-screen, flush top/left), search input overlap with navbar (pt-[4rem] + removed Guides heading), gap between sidebar and article (inline marginLeft + reduced ArticleView padding).
