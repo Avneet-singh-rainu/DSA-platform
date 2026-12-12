@@ -490,3 +490,8 @@
 - `npm run build` passes.
 - Vite dev server running with HMR at http://localhost:5173 — changes are live.
 - No browser testing per project convention; owner verifies locally.
+
+### Follow-up - PR opened
+
+- Opened **PR #22** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/22 - **MERGEABLE / CLEAN**; Netlify deploy preview passed (https://deploy-preview-22--eatcode.netlify.app).
+- Fixes the cache-stale, sidebar layout, search overlap, and sidebar-article gap issues.
