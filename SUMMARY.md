@@ -467,3 +467,15 @@
 - **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
 - `npm run build` passes.
 
+
+## 2026-12-12 - Fix sidebar search overlap with navbar
+
+- `client/src/components/TrackDocs.jsx` — Added `pt-[4rem]` to the sidebar's inner content div (`flex h-full min-h-0 flex-col pt-[4rem]`) so sidebar content starts below the fixed navbar, preventing the search box from overlapping with the nav bar at the top.
+- Combined with previous changes: removed "Guides" heading, compacted header buttons to `h-6 w-6`, reduced padding, so the search input sits cleanly with proper spacing.
+- `npm run build` passes.
+
+### Verification
+
+- `npm run build` passes.
+- Both dev servers running: API on :5000, Vite on :5173 with HMR.
+- No browser testing per project convention; owner verifies locally at http://localhost:5173/topics/agentic%20ai.

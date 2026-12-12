@@ -640,3 +640,10 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `npm run build` passes. Lint output for the touched files shows only pre-existing `react/prop-types` / unused-React entries.
 - No browser testing per project convention; owner verifies locally.
+
+## 2026-12-12 - Fix sidebar search overlap with navbar
+
+- `client/src/components/TrackDocs.jsx` — Added `pt-[4rem]` to the sidebar's inner content div so all sidebar content (count badge, action buttons, search input) starts below the fixed navbar instead of overlapping it.
+- Removed the "Guides" heading (previous change) and compacted the header row (count badge + ?/×/« buttons) so the search input has clean vertical separation.
+- `npm run build` passes.
+- No browser testing per project convention; owner verifies locally.
