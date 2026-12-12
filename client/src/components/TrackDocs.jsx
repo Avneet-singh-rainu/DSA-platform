@@ -704,9 +704,8 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
       </aside>
 
       <div
-        className={`min-w-0 flex-1 ${
-          !collapsed ? "lg:ml-[var(--sidebar-w)]" : ""
-        }`}
+        className="min-w-0 flex-1"
+        style={{ marginLeft: !collapsed ? `${sidebarWidth}px` : 0 }}
       >
         {collapsed && (
           <button

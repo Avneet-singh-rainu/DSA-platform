@@ -647,3 +647,10 @@ articles, HTML/TipTap articles, and reader notes):
 - Removed the "Guides" heading (previous change) and compacted the header row (count badge + ?/×/« buttons) so the search input has clean vertical separation.
 - `npm run build` passes.
 - No browser testing per project convention; owner verifies locally.
+
+## 2026-12-12 - Fix gap between sidebar and main article
+
+- `client/src/components/TrackDocs.jsx` — Replaced `lg:ml-[var(--sidebar-w)]` Tailwind arbitrary value with inline `style={{ marginLeft: sidebarWidth }}` on the article div. Tailwind's CSS-variable arbitrary value wasn't reliably resolving, causing the article margin to not match the sidebar width, leaving a visible gap. Now both use the same `sidebarWidth` state variable so they always stay in sync.
+- `client/src/components/ArticleView.jsx` — Reduced internal card padding from `lg:p-8` to `lg:p-4` (32px → 16px) since ArticleView is only used inside the sidebar context, reducing extra space between the sidebar edge and article content.
+- `npm run build` passes.
+- No browser testing per project convention; owner verifies locally at http://localhost:5173/topics/agentic%20ai.
