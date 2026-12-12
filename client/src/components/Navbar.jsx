@@ -62,7 +62,8 @@ const Navbar = () => {
     dispatch(logOut());
     setOpen(false);
     setMenuOpen(false);
-    navigate("/");
+    // Reload so cached user data and the sidebar don't show stale state.
+    window.location.reload();
   };
 
   const go = (to) => {

@@ -24,7 +24,8 @@ const Login = () => {
     e.preventDefault();
     const resp = await dispatch(loginUser({ email, password }));
     if (resp.meta.requestStatus === "fulfilled") {
-      navigate("/");
+      // Reload so the sidebar and cached data reflect the new session.
+      window.location.reload();
     }
   };
 
