@@ -442,24 +442,19 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
       : null;
 
   const sidebar = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-slate-200/80 px-3 pb-2.5 pt-3 dark:border-slate-800">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-[0.9375rem] font-semibold tracking-tight text-slate-900 dark:text-white">
-              Guides
-            </h2>
-            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[0.75rem] font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {all.length}
-            </span>
-          </div>
+    <div className="flex h-full min-h-0 flex-col pt-[4rem]">
+      <div className="shrink-0 border-b border-slate-200/80 px-3 pb-2 pt-2 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2">
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[0.75rem] font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {all.length}
+          </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts (?)"
               onClick={() => setShowHelp(true)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[0.8125rem] font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-[0.75rem] font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               ?
             </button>
@@ -467,7 +462,7 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
               type="button"
               aria-label="Close topics"
               onClick={() => setMobileOpen(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:hidden"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:hidden"
             >
               ✕
             </button>
@@ -476,13 +471,13 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
               aria-label="Collapse topics sidebar"
               title="Collapse sidebar"
               onClick={() => setCollapsed(true)}
-              className="hidden h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:flex"
+              className="hidden h-6 w-6 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:flex"
             >
               «
             </button>
           </div>
         </div>
-        <div className="relative">
+        <div className="mt-2 relative">
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
@@ -666,7 +661,7 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
 
   return (
     <div
-      className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-3"
+      className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-0"
       style={{ "--sidebar-w": `${sidebarWidth}px` }}
     >
       {!mobileOpen && (
@@ -691,7 +686,7 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
 
       <aside
         data-docs-sidebar
-        className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-sm transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-[4.5rem] lg:z-auto lg:h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-6rem)] lg:max-w-none lg:flex-col lg:w-72 lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 w-full transform border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:fixed lg:top-0 lg:z-auto lg:h-screen lg:max-h-screen lg:flex-col lg:w-[var(--sidebar-w)] lg:translate-x-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:shadow-none ${
           collapsed ? "lg:hidden" : "lg:flex"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
@@ -708,7 +703,11 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div
+        className={`min-w-0 flex-1 ${
+          !collapsed ? "lg:ml-[var(--sidebar-w)]" : ""
+        }`}
+      >
         {collapsed && (
           <button
             type="button"
