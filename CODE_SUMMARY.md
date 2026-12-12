@@ -567,3 +567,37 @@ articles, HTML/TipTap articles, and reader notes):
 - PR #18 (`feat/reader-ux` → `master`): 17 files, +1245/−18, **MERGEABLE / CLEAN**; deploy preview passed.
 - Base is `master` @ `2bee076` (PR #17 squash). The equivalent commit also exists on the merged `feat/sidebar-legibility-completed` branch as `0f0ee20`; PR #18 carries the rebased copy `40705a1`.
 - Local `client/build` is tracked on `master` (PR #15 not merged yet), was rebuilt for preview only, and is not part of the diff.
+
+## 2026-12-11 - Sidebar numeric progress + per-guide done toggle
+
+- `client/src/components/TrackDocs.jsx`
+  - Header progress row: removed the `<span>` bar; now shows "x/y done" on the left and "z%" on the right.
+  - Guide rows: removed the absolute-positioned partial-progress bar; partial reads show a rounded `NN%` badge before the actions.
+  - Replaced the static completion tick with a toggle button (`○` -> `✓`, `aria-pressed`, tooltips "Mark as done"/"Mark as not done") that mirrors the bookmark star's hover-reveal styling.
+  - New `markArticleDone(id, next)`: checks the stored user (redirects to `/login` when absent), announces `eatcode:completed` optimistically, `PUT`s `${API_BASE}/user/:uid/complete/:id`, shows an undoable toast, and reverts the announcement on failure or 401.
+- `client/src/components/ArticleView.jsx`
+  - Adds an `eatcode:completed` listener scoped to its guide id so the header tick settles to the value announced by the sidebar (and by other views) without refetching the user.
+
+### Verification
+
+- `npm run build` passes; bundle contains "Mark as done", "Mark as not done" and "Marked as done".
+- Vite serves both changed modules with HTTP 200. Lint output for the touched files shows only the pre-existing `react/prop-types` / unused-React entries.
+- No browser testing per project convention; owner verifies locally.
+
+## 2026-12-12 - Sidebar numeric progress + per-guide done toggle + blank-page fix
+
+- `client/src/components/TrackDocs.jsx`
+  - Header progress row: removed the `<span>` bar; now shows "x/y done" on the left and "z%" on the right.
+  - Guide rows: removed the absolute-positioned partial-progress bar; partial reads show a rounded `NN%` badge before the actions.
+  - Replaced the static completion tick with a toggle button (`○` -> `✓`, `aria-pressed`, tooltips "Mark as done"/"Mark as not done") mirroring the bookmark star's hover-reveal styling.
+  - New `markArticleDone(id, next)`: checks the stored user (redirects to `/login` when absent), announces `eatcode:completed` optimistically, `PUT`s `${API_BASE}/user/:uid/complete/:id`, shows an undoable toast, reverts the announcement on failure or 401.
+- `client/src/components/ArticleView.jsx`
+  - Adds an `eatcode:completed` listener scoped to its guide id so the header tick settles to the value announced by the sidebar.
+  - Added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes. This fixes `NotFoundError: removeChild ... not a child of this node` that blanked the page when re-opening an article: `applyFormatsToDom` mutates the DOM directly, and without a fresh mount React's reconciliation conflicted with the manually added `<span data-format>` wrappers.
+- `client/src/components/MarkdownContent.jsx`
+  - `applyFormatsToDom` now skips `el.remove()` for nodes no longer attached to the document, preventing the same `removeChild` error if React already removed them.
+
+### Verification
+
+- `npm run build` passes. Lint output for the touched files shows only pre-existing `react/prop-types` / unused-React entries.
+- No browser testing per project convention; owner verifies locally.

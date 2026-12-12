@@ -416,3 +416,19 @@
 
 - Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
 - PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
+
+## 2026-12-11 - Sidebar: numeric progress and per-guide done toggle
+
+- **Progress bars replaced with numbers:** the bar under the "x/y done" counter is gone (the counter and percentage remain on one line), and the faint progress line under each partially-read guide is replaced by a small rounded percentage badge, matching the "Continue reading" chips.
+- **Mark as done from the sidebar:** every guide now has a tick button next to its bookmark star. It shows an empty circle until done, then a filled green tick; clicking toggles completion through the same `/user/:id/complete/:key` endpoint the article header and the D shortcut use. Done changes announce `eatcode:completed`, so the open article's header tick updates immediately, and the change is confirmed with an undoable toast.
+- Not signed in? Pressing the tick sends you to the login page, exactly like the bookmark star.
+- `ArticleView` now listens for `eatcode:completed` for its own guide, so a sidebar tick and the header tick can never disagree.
+- `npm run build` passes. Manual test: open a track, hover a guide, click the circle to mark it done (tick appears, toast with Undo), click again to undo, and confirm the header tick of the currently open guide follows along.
+
+## 2026-12-12 - Sidebar: numeric progress and per-guide done toggle
+
+- **Progress bars replaced with numbers:** the bar under the "x/y done" counter is gone; the counter and percentage now sit side by side on one line. The faint per-guide progress line is replaced by a small rounded percentage badge, matching the "Continue reading" chips.
+- **Mark as done from the sidebar:** every guide now has a toggle button next to its bookmark star — an empty circle until done, then a filled green tick. Clicking toggles completion through the same `/user/:id/complete/:key` endpoint the article header and D shortcut use. Done changes announce `eatcode:completed`, so the open article's header tick updates immediately, and the change is confirmed with an undoable toast.
+- Not signed in? Pressing the tick sends you to `/login`, exactly like the bookmark star.
+- `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
+- `npm run build` passes. Manual test: open a track, hover a guide, click the circle to mark it done (tick appears, toast with Undo), click again to undo, and confirm the header tick of the currently open guide follows along.

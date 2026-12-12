@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import ArticleView from "./ArticleView";
 import useBookmarks from "../hooks/useBookmarks";
 import fetchUserByid from "../utils/fetchUserById";
+import api from "../utils/authApi";
+import { API_BASE } from "../utils/apiBase";
 import { toast } from "../utils/toast";
 
 function getStoredUser() {
@@ -382,6 +384,33 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
     return result;
   };
 
+  // The star keeps the bookmark set in TrackDocs; done marks live on the user
+  // record, so the sidebar writes them directly and announces the change so
+  // the open article's header tick follows along.
+  const markArticleDone = async (id, next) => {
+    const stored = getStoredUser();
+    const uid = stored?._id || stored?.id;
+    if (!uid) {
+      navigate("/login");
+      return;
+    }
+    const announce = (done) =>
+      window.dispatchEvent(
+        new CustomEvent(COMPLETED_EVENT, { detail: { id, done } })
+      );
+    announce(next);
+    try {
+      await api.put(`${API_BASE}/user/${uid}/complete/${id}`);
+      toast(next ? "Marked as done" : "Marked as not done", {
+        actionLabel: "Undo",
+        onAction: () => markArticleDone(id, !next),
+      });
+    } catch (error) {
+      announce(!next);
+      if (error.response?.status === 401) navigate("/login");
+    }
+  };
+
   const startResize = (event) => {
     event.preventDefault();
     const startX = event.clientX;
@@ -475,18 +504,9 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
             className="w-full rounded-full border border-transparent bg-slate-100 py-2 pl-9 pr-3 text-[0.9375rem] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-400"
           />
         </div>
-        <div className="mt-2 flex items-center gap-2 text-[0.6875rem] text-slate-500 dark:text-slate-400">
+        <div className="mt-2 flex items-center justify-between gap-2 text-[0.6875rem] text-slate-500 dark:text-slate-400">
           <span className="shrink-0 tabular-nums">
             {doneCount}/{all.length} done
-          </span>
-          <span
-            className="h-1 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-            aria-hidden="true"
-          >
-            <span
-              className="block h-full rounded-full bg-emerald-500"
-              style={{ width: `${donePercent}%` }}
-            />
           </span>
           <span className="shrink-0 tabular-nums">{donePercent}%</span>
         </div>
@@ -596,15 +616,27 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
                               {item.title}
                             </span>
                           </button>
-                          {done && (
-                            <span
-                              title="Completed"
-                              aria-label="Completed"
-                              className="ml-1 shrink-0 self-center text-[0.875rem] font-semibold leading-none text-emerald-600 dark:text-emerald-400"
-                            >
-                              ✓
+                          {partial && (
+                            <span className="ml-1 shrink-0 self-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[0.625rem] font-semibold tabular-nums text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                              {Math.round(progress.percent)}%
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => markArticleDone(id, !done)}
+                            title={done ? "Mark as not done" : "Mark as done"}
+                            aria-label={
+                              done ? "Mark as not done" : "Mark as done"
+                            }
+                            aria-pressed={done}
+                            className={`shrink-0 self-center rounded-md p-1.5 text-[0.875rem] leading-none transition ${
+                              done
+                                ? "text-emerald-600 opacity-100 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+                                : "text-slate-300 opacity-40 hover:text-emerald-600 focus:opacity-100 group-hover:opacity-100 dark:text-slate-600 dark:hover:text-emerald-400 lg:opacity-0 lg:group-hover:opacity-100"
+                            }`}
+                          >
+                            {done ? "✓" : "○"}
+                          </button>
                           <button
                             type="button"
                             onClick={() => toggleArticleBookmark(id)}
@@ -619,17 +651,6 @@ const TrackDocs = ({ groups = [], initialId = null }) => {
                           >
                             {saved ? "★" : "☆"}
                           </button>
-                          {partial && (
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-x-2 bottom-0.5 h-0.5 overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-700/70"
-                            >
-                              <span
-                                className="block h-full rounded-full bg-emerald-500/70"
-                                style={{ width: `${Math.round(progress.percent)}%` }}
-                              />
-                            </span>
-                          )}
                         </div>
                       );
                     })}

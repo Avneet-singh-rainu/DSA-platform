@@ -278,10 +278,11 @@ const wrapTextSlice = (node, from, to, entry) => {
 const applyFormatsToDom = (root, list) => {
   if (!root) return;
   // Unwrap the previous pass first so re-applying never compounds sizes or
-  // stacks duplicate bold/italic wrappers.
+  // stacks duplicate bold/italic wrappers. Only touch nodes still attached to
+  // the document; React may already have removed some during reconciliation.
   root.querySelectorAll("[data-format]").forEach((el) => {
     const parent = el.parentNode;
-    if (!parent) return;
+    if (!parent || !document.contains(el)) return;
     while (el.firstChild) parent.insertBefore(el.firstChild, el);
     el.remove();
   });
