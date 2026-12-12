@@ -417,18 +417,28 @@
 - Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
 - PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
 
-## 2026-12-11 - Sidebar: numeric progress and per-guide done toggle
+## 2026-12-11 - Rich-text paste in notes and the article editor
 
-- **Progress bars replaced with numbers:** the bar under the "x/y done" counter is gone (the counter and percentage remain on one line), and the faint progress line under each partially-read guide is replaced by a small rounded percentage badge, matching the "Continue reading" chips.
-- **Mark as done from the sidebar:** every guide now has a tick button next to its bookmark star. It shows an empty circle until done, then a filled green tick; clicking toggles completion through the same `/user/:id/complete/:key` endpoint the article header and the D shortcut use. Done changes announce `eatcode:completed`, so the open article's header tick updates immediately, and the change is confirmed with an undoable toast.
-- Not signed in? Pressing the tick sends you to the login page, exactly like the bookmark star.
-- `ArticleView` now listens for `eatcode:completed` for its own guide, so a sidebar tick and the header tick can never disagree.
-- `npm run build` passes. Manual test: open a track, hover a guide, click the circle to mark it done (tick appears, toast with Undo), click again to undo, and confirm the header tick of the currently open guide follows along.
+- **What changed:** copying a formatted answer (ChatGPT, Google Docs, Notion, a web page) and pasting it into an EatCode editor now keeps the formatting instead of collapsing to plain text. Reader notes use a compact visual editor, so the paste and the saved note look the same.
+- **Notes editor:** editing a note opens a small TipTap editor with a toolbar (bold, italic, strikethrough, two heading sizes, bullet/numbered list, quote, inline code, code block, link, clear formatting). ⌘/Ctrl+Enter saves, Esc cancels. Notes are still stored as **Markdown**, so the existing renderer, title extraction, search, annotations and sync are unchanged.
+- **Paste handling:** the clipboard's HTML flavour is sanitised (scripts, styles, iframes, forms, event handlers and `javascript:` links removed) and normalised before it reaches the editor: ChatGPT/Docs wrapper divs and line-per-`<code>` blocks become a single fenced code block with its language, style-only bold/italic become real marks, background colours become highlights, and tables/links/images survive.
+- **Colour syntax round-trip:** `==yellow:text==` and `++red:text++` still work. The sanitizer moves colour and highlight styles into the shape TipTap stores, and the Markdown conversion puts emphasis inside the colour token (`**++red:text++**`, not `++red:**text**++`), so re-opening and saving a note leaves it unchanged.
+- **Article editor:** the Admin TipTap editor now applies the same normalisation to pasted HTML, keeps pasted markup when the clipboard also carries an image file, and the helper text mentions formatted paste.
+- **Safety:** images pasted into notes must be ordinary URLs (inline `data:` images are not accepted from the clipboard and SVG data URLs are rejected everywhere), links must use `http(s)`, `mailto:`, `tel:` or a relative path, and table spans/alt/title are the only other attributes kept.
+- **Implementation:** new `client/src/utils/clipboardHtml.js` (sanitiser + Turndown/GMF conversion) and `client/src/components/NoteEditor.jsx`; `MarkdownContent.jsx` renders note tables/images and swaps the textarea for the editor; `index.css` gains compact `.note-editor` typography. Two MIT dependencies added: `turndown` and `turndown-plugin-gfm`.
+- No backend or schema changes, nothing paid, no preset text sizes changed. `npm run build` passes.
+- Manual test: open any guide, add or edit a note, paste a formatted ChatGPT reply, check headings/bold/lists/code/table appear, save, reload - the note still shows the formatting. Repeat in Admin > article editor.
 
-## 2026-12-12 - Sidebar: numeric progress and per-guide done toggle
+### Follow-up - PR opened
 
-- **Progress bars replaced with numbers:** the bar under the "x/y done" counter is gone; the counter and percentage now sit side by side on one line. The faint per-guide progress line is replaced by a small rounded percentage badge, matching the "Continue reading" chips.
-- **Mark as done from the sidebar:** every guide now has a toggle button next to its bookmark star — an empty circle until done, then a filled green tick. Clicking toggles completion through the same `/user/:id/complete/:key` endpoint the article header and D shortcut use. Done changes announce `eatcode:completed`, so the open article's header tick updates immediately, and the change is confirmed with an undoable toast.
-- Not signed in? Pressing the tick sends you to `/login`, exactly like the bookmark star.
+- Opened **PR #19** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/19 - 9 files, **+848/−48**, **MERGEABLE / CLEAN**, Netlify deploy preview passed (https://deploy-preview-19--eatcode.netlify.app).
+- PR #18 was already merged (`37e69d0`) when this batch finished, so the work was committed on a fresh branch from `master` (`feat/note-rich-paste`).
+- `client/build/**` was rebuilt locally for the preview only and is not part of the diff.
+
+## 2026-12-12 - Sidebar: numeric progress and per-guide done toggle + blank-page fix
+
+- **Progress bars → numbers:** removed the bar under the "x/y done" counter; shows "x/y done" and "z%" side by side. Replaced the faint per-guide progress line with a small rounded percentage badge.
+- **Mark as done from the sidebar:** every guide row gets a toggle button beside its bookmark star — empty circle until done, green tick when done. Uses the same `/user/:id/complete/:key` endpoint as the article header and D shortcut. Announces `eatcode:completed` so the open article's header tick updates immediately, with an undoable toast. Not signed in? Redirects to `/login`.
 - `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
-- `npm run build` passes. Manual test: open a track, hover a guide, click the circle to mark it done (tick appears, toast with Undo), click again to undo, and confirm the header tick of the currently open guide follows along.
+- **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
+- `npm run build` passes.

@@ -13,6 +13,7 @@ import rehypeHighlight from "rehype-highlight";
 import { common, createLowlight } from "lowlight";
 import "highlight.js/styles/github-dark-dimmed.css";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
+import NoteEditor from "./NoteEditor";
 import remarkColorText from "../utils/remarkColorText";
 import { annotationStatusLabel } from "../utils/annotations";
 import { toast } from "../utils/toast";
@@ -518,6 +519,29 @@ const NOTE_MARKDOWN_COMPONENTS = {
     <ol className="my-1 list-decimal space-y-0.5 pl-5">{children}</ol>
   ),
   li: ({ children }) => <li className="break-words">{children}</li>,
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-[0.95em]">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border border-slate-300 bg-slate-100/70 px-2 py-1 text-left font-semibold dark:border-slate-600 dark:bg-slate-700/50">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border border-slate-300 px-2 py-1 align-top dark:border-slate-600">
+      {children}
+    </td>
+  ),
+  img: ({ src, alt }) => (
+    <img
+      src={src}
+      alt={alt || ""}
+      loading="lazy"
+      className="my-2 max-h-80 w-auto rounded-lg border border-slate-200 dark:border-slate-700"
+    />
+  ),
   a: ({ href, children }) => (
     <a
       href={href}
@@ -596,7 +620,6 @@ function NoteCard({ note }) {
   const [draft, setDraft] = useState(note.md || "");
   const [colorKey, setColorKey] = useState(note.color || null);
   const [fontSize, setFontSize] = useState(note.fontSize || null);
-  const textareaRef = useRef(null);
   const lastMd = useRef(note.md || "");
   const color = useMemo(() => noteColorFor({ ...note, color: colorKey }), [
     note,
@@ -615,12 +638,6 @@ function NoteCard({ note }) {
     setFontSize(note.fontSize || null);
   }, [note.md]);
 
-  useEffect(() => {
-    if (!editing) return undefined;
-    const timer = window.setTimeout(() => textareaRef.current?.focus(), 40);
-    return () => window.clearTimeout(timer);
-  }, [editing]);
-
   // Mark the note as opened so the "last opened" timestamp updates.
   const markOpened = useCallback(() => {
     if (!note.openedAt) {
@@ -628,9 +645,12 @@ function NoteCard({ note }) {
     }
   }, [note, saveNote]);
 
-  const save = () => {
-    const text = draft.trim();
+  const save = (nextMarkdown) => {
+    const text = (
+      typeof nextMarkdown === "string" ? nextMarkdown : draft
+    ).trim();
     if (!text) return;
+    setDraft(text);
     saveNote(
       note.id,
       text,
@@ -648,25 +668,6 @@ function NoteCard({ note }) {
     setColorKey(note.color || null);
     setFontSize(note.fontSize || null);
     setEditing(false);
-  };
-
-  // Wrap the current textarea selection with markdown delimiters (bold or
-  // italic). Falls back to appending at the caret when nothing is selected.
-  const formatSelection = (wrap) => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const value = ta.value;
-    const before = value.slice(0, start);
-    const selected = value.slice(start, end) || "text";
-    const after = value.slice(end);
-    const next = before + wrap + selected + wrap + after;
-    ta.value = next;
-    ta.selectionStart = start;
-    ta.selectionEnd = start + wrap.length + selected.length + wrap.length;
-    ta.focus();
-    setDraft(next);
   };
 
   const statusText =
@@ -757,23 +758,11 @@ function NoteCard({ note }) {
       <div className="px-3 pb-2 pt-1">
         {editing ? (
           <>
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  cancel();
-                }
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault();
-                  save();
-                }
-              }}
-              rows={4}
-              placeholder="Write a note…"
-              className="w-full resize-y border-0 bg-white/60 px-3 py-2.5 text-[14px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 dark:bg-black/30 dark:text-slate-50 dark:placeholder:text-slate-500"
+            <NoteEditor
+              initialMarkdown={draft || note.md || ""}
+              onChange={setDraft}
+              onSave={save}
+              onCancel={cancel}
             />
             <div className="mt-1.5 flex items-center justify-end gap-1.5 px-1">
               <button
@@ -785,7 +774,7 @@ function NoteCard({ note }) {
               </button>
               <button
                 type="button"
-                onClick={save}
+                onClick={() => save()}
                 disabled={!draft.trim()}
                 className="flex h-7 items-center justify-center rounded-full bg-[#7c3aed] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#6d28d9] active:scale-95 disabled:opacity-40"
               >

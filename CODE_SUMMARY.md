@@ -568,21 +568,38 @@ articles, HTML/TipTap articles, and reader notes):
 - Base is `master` @ `2bee076` (PR #17 squash). The equivalent commit also exists on the merged `feat/sidebar-legibility-completed` branch as `0f0ee20`; PR #18 carries the rebased copy `40705a1`.
 - Local `client/build` is tracked on `master` (PR #15 not merged yet), was rebuilt for preview only, and is not part of the diff.
 
-## 2026-12-11 - Sidebar numeric progress + per-guide done toggle
+## 2026-12-11 - Rich-text paste (notes editor + article editor)
 
-- `client/src/components/TrackDocs.jsx`
-  - Header progress row: removed the `<span>` bar; now shows "x/y done" on the left and "z%" on the right.
-  - Guide rows: removed the absolute-positioned partial-progress bar; partial reads show a rounded `NN%` badge before the actions.
-  - Replaced the static completion tick with a toggle button (`○` -> `✓`, `aria-pressed`, tooltips "Mark as done"/"Mark as not done") that mirrors the bookmark star's hover-reveal styling.
-  - New `markArticleDone(id, next)`: checks the stored user (redirects to `/login` when absent), announces `eatcode:completed` optimistically, `PUT`s `${API_BASE}/user/:uid/complete/:id`, shows an undoable toast, and reverts the announcement on failure or 401.
-- `client/src/components/ArticleView.jsx`
-  - Adds an `eatcode:completed` listener scoped to its guide id so the header tick settles to the value announced by the sidebar (and by other views) without refetching the user.
+- `client/src/utils/clipboardHtml.js` (new)
+  - `normalizePastedHtml(html, { allowDataImages })`: parses clipboard HTML with `DOMParser`, drops `script/style/noscript/iframe/object/embed/form/input/button/select/textarea/link/meta/base/svg`, removes `on*`, `srcdoc`, `formaction`, and unsafe `href`/`src` (links: `http(s)`, `mailto:`, `tel:`, `#`, relative; images: `http(s)`, relative, optionally raster `data:` only).
+  - Normalisers: `normalisePre` collapses ChatGPT/Docs `<pre>` wrappers and line-per-`<code>` blocks into one `<pre><code class="language-x">`; `normaliseStyledSpans` turns `font-weight/font-style` spans into `strong`/`em`; `normaliseHighlights` turns background styles into `<mark>`; `normaliseFormattingColors` moves colour/highlight inside emphasis so the Markdown token stays valid; `normaliseTables` restores a header row (adds a blank one for headerless tables) and drops TipTap colgroups; `normaliseListItems` unwraps TipTap's paragraph-in-`li` to keep lists tight.
+  - `htmlToMarkdown(html, options)`: singleton Turndown (`atx` headings, `-` bullets, fenced code, `*`/`**` emphasis) + `turndown-plugin-gfm`; custom rules keep the language on fences, turn colour spans into `++name:text++` and marks into `==name:text==` using the app's existing colour maps; falls back to plain text if conversion throws.
+- `client/src/components/NoteEditor.jsx` (new)
+  - Compact TipTap editor (StarterKit, Color, TextStyle, Highlight, Link, Image, Table/Row/Header/Cell) with a toolbar (B/I/S, H2/H3, bullet/numbered list, quote, inline code, code block, link, clear formatting), `transformPastedHTML={normalizePastedHtml}`, mount-only markdown -> HTML via `markdownToHtml`, and `onUpdate` -> `htmlToMarkdown(ed.getHTML(), { allowDataImages: true })`.
+  - ⌘/Ctrl+Enter saves, Esc cancels; toolbar active state follows transactions; footer hint "Paste from ChatGPT, Docs or Notion".
+- `client/src/components/MarkdownContent.jsx`
+  - `NoteCard` uses `NoteEditor` instead of the textarea; `save(nextMarkdown)` accepts the editor's Markdown; removed the manual focus timer and `formatSelection` textarea helper.
+  - Note renderer gains `table`/`th`/`td` and lazy `img` components (keeps `urlTransform` so stored data images still render).
+- `client/src/components/TipTapEditor.jsx`
+  - `transformPastedHTML` -> `normalizePastedHtml(html, { allowDataImages: true })` for the Admin editor.
+  - `handlePaste` only intercepts clipboard files when there is no `text/html`, so a ChatGPT copy with an image file still pastes its formatting.
+  - Footer text mentions formatted paste.
+- `client/src/index.css` - `.note-editor .ProseMirror` compact typography (14px, 84px min / 360px max height), tighter heading sizes and code blocks.
+- `client/package.json` / `client/package-lock.json` - `turndown@^7.2.5`, `turndown-plugin-gfm@^1.0.2` (both MIT).
 
 ### Verification
 
-- `npm run build` passes; bundle contains "Mark as done", "Mark as not done" and "Marked as done".
-- Vite serves both changed modules with HTTP 200. Lint output for the touched files shows only the pre-existing `react/prop-types` / unused-React entries.
+- jsdom harness: a synthetic ChatGPT-style clipboard payload produced headings, bold/italic, style-bold, highlight, nested/ordered lists, fenced `jsx` code, quote, GFM table, link and image, while `<script>`, `javascript:` links and SVG data images were removed; 17/17 checks passed.
+- Round-trip test: note Markdown -> editor HTML -> Markdown is byte-identical on the second open/save (headings, colours, lists, code, table, image).
+- WYSIWYG test with TipTap: pasted HTML survives parsing; `**++red:text++**` and `***++red:text++***` keep emphasis inside the colour token; tables regain a GFM header row after TipTap's colgroup.
+- `npm run build` passes; bundle contains "Paste from ChatGPT", `note-editor`, `transformPastedHTML` and the Turndown runtime.
 - No browser testing per project convention; owner verifies locally.
+
+### Follow-up - PR opened
+
+- PR #19 (`feat/note-rich-paste` -> `master`): 9 files, +848/-48, **MERGEABLE / CLEAN**; Netlify deploy preview passed.
+- Branched from `master` @ `37e69d0` (PR #18 squash) because #18 merged before this work was pushed.
+- Local `client/build` was rebuilt for the preview only and is not committed.
 
 ## 2026-12-12 - Sidebar numeric progress + per-guide done toggle + blank-page fix
 
@@ -593,7 +610,7 @@ articles, HTML/TipTap articles, and reader notes):
   - New `markArticleDone(id, next)`: checks the stored user (redirects to `/login` when absent), announces `eatcode:completed` optimistically, `PUT`s `${API_BASE}/user/:uid/complete/:id`, shows an undoable toast, reverts the announcement on failure or 401.
 - `client/src/components/ArticleView.jsx`
   - Adds an `eatcode:completed` listener scoped to its guide id so the header tick settles to the value announced by the sidebar.
-  - Added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes. This fixes `NotFoundError: removeChild ... not a child of this node` that blanked the page when re-opening an article: `applyFormatsToDom` mutates the DOM directly, and without a fresh mount React's reconciliation conflicted with the manually added `<span data-format>` wrappers.
+  - Added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes. This fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article: `applyFormatsToDom` mutates the DOM directly, and without a fresh mount React's reconciliation conflicted with the manually added `<span data-format>` wrappers.
 - `client/src/components/MarkdownContent.jsx`
   - `applyFormatsToDom` now skips `el.remove()` for nodes no longer attached to the document, preventing the same `removeChild` error if React already removed them.
 
