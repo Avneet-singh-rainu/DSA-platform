@@ -6,6 +6,17 @@ import { topicSlug, trackSlug } from "../utils/slug";
 import fetchUserByid from "../utils/fetchUserById";
 import TrackDocs from "../components/TrackDocs";
 
+const SkeletonRows = ({ rows = 6 }) => (
+  <div className="space-y-2" aria-hidden="true">
+    {Array.from({ length: rows }).map((_, index) => (
+      <div
+        key={index}
+        className="h-12 animate-pulse rounded-lg bg-slate-200/70 dark:bg-slate-800/70"
+      />
+    ))}
+  </div>
+);
+
 function getStoredUser() {
   try {
     const raw = sessionStorage.getItem("user");
@@ -233,15 +244,15 @@ const TrackTopics = () => {
         )}
 
         {loading ? (
-          <p className="text-center text-slate-500 dark:text-slate-400">
-            Loading topics...
-          </p>
+          <div role="status" aria-label="Loading topics">
+            <SkeletonRows rows={8} />
+          </div>
         ) : groups.length === 0 ? (
           <p className="text-center text-slate-500 dark:text-slate-400 py-6">
             No topics yet — check back soon.
           </p>
         ) : allArticles ? (
-          <TrackDocs groups={groups} />
+          <TrackDocs groups={groups} initialId={location.state?.guideId} />
         ) : flat.length === 0 ? (
           <p className="text-center text-slate-500 dark:text-slate-400 py-10">
             No problems match your filters.

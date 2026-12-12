@@ -13,11 +13,14 @@ import rehypeHighlight from "rehype-highlight";
 import { common, createLowlight } from "lowlight";
 import "highlight.js/styles/github-dark-dimmed.css";
 import useSyncedAnnotation from "../hooks/useSyncedAnnotation";
+import NoteEditor from "./NoteEditor";
 import remarkColorText from "../utils/remarkColorText";
 import { annotationStatusLabel } from "../utils/annotations";
+import { toast } from "../utils/toast";
 import { isHtmlContent } from "../utils/contentFormat";
 import {
   createTextWalker,
+  textLength,
   textOffsetAt,
   textOffsetOfPoint,
 } from "../utils/textPosition";
@@ -34,6 +37,16 @@ export const HIGHLIGHT_COLORS = [
 ];
 
 const PALETTE_WIDTH = 444;
+
+const headingSlug = (text) =>
+  (text || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 64) || "section";
 
 // Shared highlighter for HTML articles (the Markdown path goes through
 // rehype-highlight with the same language subset).
@@ -210,35 +223,102 @@ const normalizeFormats = (stored) => {
   return out;
 };
 
+const createFormatElement = (entry) => {
+  const el =
+    entry.prop === "bold"
+      ? document.createElement("strong")
+      : entry.prop === "italic"
+        ? document.createElement("em")
+        : document.createElement("span");
+  if (entry.prop === "size") {
+    el.style.fontSize = FORMAT_SIZE_STYLES[entry.value] || FORMAT_SIZE_STYLES.md;
+  }
+  el.setAttribute("data-format", entry.prop);
+  return el;
+};
+
+// Later entries win. Without this an overlapping range would nest
+// (e.g. 1.15em inside 1.15em), which reads as a random size jump.
+const trimFormatOverlaps = (list) => {
+  const out = [];
+  list.forEach((entry) => {
+    const kept = [];
+    out.forEach((prev) => {
+      const sameProp = prev.prop === entry.prop;
+      const overlaps = prev.start < entry.end && prev.end > entry.start;
+      if (!sameProp || !overlaps) {
+        kept.push(prev);
+        return;
+      }
+      if (prev.start < entry.start) kept.push({ ...prev, end: entry.start });
+      if (prev.end > entry.end) kept.push({ ...prev, start: entry.end });
+    });
+    kept.push(entry);
+    out.length = 0;
+    out.push(...kept);
+  });
+  return out.filter((entry) => entry.end > entry.start);
+};
+
+// Wrap one slice of a single text node. Splitting the node in place keeps the
+// document order intact, so formatting can never drag copy across paragraphs.
+const wrapTextSlice = (node, from, to, entry) => {
+  if (!node.parentNode) return;
+  let target = node;
+  if (from > 0) target = target.splitText(from);
+  const length = target.nodeValue?.length || 0;
+  const take = to - from;
+  if (take <= 0) return;
+  if (take < length) target.splitText(take);
+
+  const el = createFormatElement(entry);
+  target.parentNode.insertBefore(el, target);
+  el.appendChild(target);
+};
+
 const applyFormatsToDom = (root, list) => {
   if (!root) return;
   // Unwrap the previous pass first so re-applying never compounds sizes or
-  // stacks duplicate bold/italic wrappers.
+  // stacks duplicate bold/italic wrappers. Only touch nodes still attached to
+  // the document; React may already have removed some during reconciliation.
   root.querySelectorAll("[data-format]").forEach((el) => {
     const parent = el.parentNode;
-    if (!parent) return;
+    if (!parent || !document.contains(el)) return;
     while (el.firstChild) parent.insertBefore(el.firstChild, el);
     el.remove();
   });
 
-  list.forEach((entry) => {
-    const range = rangeFromOffsets(root, entry.start, entry.end);
-    if (!range) return;
-    const el =
-      entry.prop === "bold"
-        ? document.createElement("strong")
-        : entry.prop === "italic"
-          ? document.createElement("em")
-          : document.createElement("span");
-    if (entry.prop === "size") {
-      el.style.fontSize = FORMAT_SIZE_STYLES[entry.value];
+  const total = textLength(root);
+  if (!total) return;
+
+  const entries = trimFormatOverlaps(list)
+    .map((entry) => ({
+      ...entry,
+      start: Math.max(0, Math.min(entry.start, total)),
+      end: Math.max(0, Math.min(entry.end, total)),
+    }))
+    .filter((entry) => entry.end > entry.start);
+
+  entries.forEach((entry) => {
+    const walker = createTextWalker(root);
+    const segments = [];
+    let position = 0;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const length = node.nodeValue.length;
+      const nodeStart = position;
+      position += length;
+      if (position <= entry.start) continue;
+      if (nodeStart >= entry.end) break;
+      const from = Math.max(0, entry.start - nodeStart);
+      const to = Math.min(length, entry.end - nodeStart);
+      if (to > from) segments.push({ node, from, to });
     }
-    el.setAttribute("data-format", entry.prop);
-    try {
-      el.appendChild(range.extractContents());
-      range.insertNode(el);
-    } catch {
-      // A range that crosses block boundaries can fail to extract; skip it.
+
+    // Work backwards so splitting a node never invalidates a later segment.
+    for (let i = segments.length - 1; i >= 0; i -= 1) {
+      const { node, from, to } = segments[i];
+      wrapTextSlice(node, from, to, entry);
     }
   });
 };
@@ -439,6 +519,29 @@ const NOTE_MARKDOWN_COMPONENTS = {
     <ol className="my-1 list-decimal space-y-0.5 pl-5">{children}</ol>
   ),
   li: ({ children }) => <li className="break-words">{children}</li>,
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-[0.95em]">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border border-slate-300 bg-slate-100/70 px-2 py-1 text-left font-semibold dark:border-slate-600 dark:bg-slate-700/50">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border border-slate-300 px-2 py-1 align-top dark:border-slate-600">
+      {children}
+    </td>
+  ),
+  img: ({ src, alt }) => (
+    <img
+      src={src}
+      alt={alt || ""}
+      loading="lazy"
+      className="my-2 max-h-80 w-auto rounded-lg border border-slate-200 dark:border-slate-700"
+    />
+  ),
   a: ({ href, children }) => (
     <a
       href={href}
@@ -517,7 +620,6 @@ function NoteCard({ note }) {
   const [draft, setDraft] = useState(note.md || "");
   const [colorKey, setColorKey] = useState(note.color || null);
   const [fontSize, setFontSize] = useState(note.fontSize || null);
-  const textareaRef = useRef(null);
   const lastMd = useRef(note.md || "");
   const color = useMemo(() => noteColorFor({ ...note, color: colorKey }), [
     note,
@@ -536,12 +638,6 @@ function NoteCard({ note }) {
     setFontSize(note.fontSize || null);
   }, [note.md]);
 
-  useEffect(() => {
-    if (!editing) return undefined;
-    const timer = window.setTimeout(() => textareaRef.current?.focus(), 40);
-    return () => window.clearTimeout(timer);
-  }, [editing]);
-
   // Mark the note as opened so the "last opened" timestamp updates.
   const markOpened = useCallback(() => {
     if (!note.openedAt) {
@@ -549,9 +645,12 @@ function NoteCard({ note }) {
     }
   }, [note, saveNote]);
 
-  const save = () => {
-    const text = draft.trim();
+  const save = (nextMarkdown) => {
+    const text = (
+      typeof nextMarkdown === "string" ? nextMarkdown : draft
+    ).trim();
     if (!text) return;
+    setDraft(text);
     saveNote(
       note.id,
       text,
@@ -569,25 +668,6 @@ function NoteCard({ note }) {
     setColorKey(note.color || null);
     setFontSize(note.fontSize || null);
     setEditing(false);
-  };
-
-  // Wrap the current textarea selection with markdown delimiters (bold or
-  // italic). Falls back to appending at the caret when nothing is selected.
-  const formatSelection = (wrap) => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const value = ta.value;
-    const before = value.slice(0, start);
-    const selected = value.slice(start, end) || "text";
-    const after = value.slice(end);
-    const next = before + wrap + selected + wrap + after;
-    ta.value = next;
-    ta.selectionStart = start;
-    ta.selectionEnd = start + wrap.length + selected.length + wrap.length;
-    ta.focus();
-    setDraft(next);
   };
 
   const statusText =
@@ -678,23 +758,11 @@ function NoteCard({ note }) {
       <div className="px-3 pb-2 pt-1">
         {editing ? (
           <>
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  cancel();
-                }
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault();
-                  save();
-                }
-              }}
-              rows={4}
-              placeholder="Write a note…"
-              className="w-full resize-y border-0 bg-white/60 px-3 py-2.5 text-[14px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 dark:bg-black/30 dark:text-slate-50 dark:placeholder:text-slate-500"
+            <NoteEditor
+              initialMarkdown={draft || note.md || ""}
+              onChange={setDraft}
+              onSave={save}
+              onCancel={cancel}
             />
             <div className="mt-1.5 flex items-center justify-end gap-1.5 px-1">
               <button
@@ -706,7 +774,7 @@ function NoteCard({ note }) {
               </button>
               <button
                 type="button"
-                onClick={save}
+                onClick={() => save()}
                 disabled={!draft.trim()}
                 className="flex h-7 items-center justify-center rounded-full bg-[#7c3aed] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#6d28d9] active:scale-95 disabled:opacity-40"
               >
@@ -1095,7 +1163,13 @@ const noteText = (element) => {
 
 // Shared markdown renderer. Selecting text pops up a colour palette; right
 // clicking a block adds a standalone note that renders inline as markdown.
-const MarkdownContent = ({ content, images = [], className = "", storageKey }) => {
+const MarkdownContent = ({
+  content,
+  images = [],
+  className = "",
+  storageKey,
+  onHeadings,
+}) => {
   const contentRef = useRef(null);
   const wrapRef = useRef(null);
   const popoverRef = useRef(null);
@@ -1146,6 +1220,30 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
       )
     );
   }, [noteList, setNotes, storageKey]);
+
+  // Give every heading a stable id and report the outline to the parent, which
+  // renders the "On this page" table of contents. Runs after each render since
+  // react-markdown rebuilds the nodes when the article content changes.
+  useEffect(() => {
+    if (!onHeadings) return;
+    const root = contentRef.current;
+    if (!root) return;
+    const used = new Set();
+    const headings = [];
+    root.querySelectorAll("h1, h2, h3, h4").forEach((node) => {
+      if (node.closest("[data-note-ui]")) return;
+      const text = (node.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text) return;
+      const base = headingSlug(text);
+      let id = base;
+      let suffix = 2;
+      while (used.has(id)) id = `${base}-${suffix++}`;
+      used.add(id);
+      if (node.id !== id) node.id = id;
+      headings.push({ id, text, level: Number(node.tagName.slice(1)) });
+    });
+    onHeadings(headings);
+  }, [content, onHeadings]);
 
   const [popover, setPopover] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -1232,6 +1330,33 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     commitFormats(next);
     setArticleFontScale(covered ? "md" : preset.key);
     restoreFormatSelection(offsets.start, offsets.end);
+  };
+
+  // Remove every saved format (bold / italic / size) touching the selection.
+  // Useful when an annotation was saved against older article text and now sits
+  // on the wrong words.
+  const clearArticleFormatting = () => {
+    const root = contentRef.current;
+    if (!root) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+      return;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return;
+    const offsets = offsetsFromRange(root, range);
+    if (!offsets) return;
+    const list = formatsRef.current;
+    const next = list.filter(
+      (entry) => !(offsets.start < entry.end && offsets.end > entry.start)
+    );
+    if (next.length === list.length) return;
+    commitFormats(next);
+    setArticleFontScale("md");
+    restoreFormatSelection(offsets.start, offsets.end);
+    toast("Formatting cleared from the selection", {
+      actionLabel: "Undo",
+      onAction: () => commitFormats(list),
+    });
   };
 
   const saveNote = useCallback(
@@ -1410,7 +1535,11 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
     if (!root) return;
     const sig = JSON.stringify(formatList);
     const applied = appliedFormatsRef.current;
-    if (applied.sig === sig && applied.content === content) return;
+    // React can rebuild the article DOM (new images, new content object) and
+    // drop our wrappers while the annotation list itself is unchanged, so also
+    // check that the wrappers are still in place.
+    const intact = !formatList.length || Boolean(root.querySelector("[data-format]"));
+    if (applied.sig === sig && applied.content === content && intact) return;
     applyFormatsToDom(root, formatList);
     appliedFormatsRef.current = { sig, content };
   }, [formatList, content, htmlData]);
@@ -1729,6 +1858,15 @@ const MarkdownContent = ({ content, images = [], className = "", storageKey }) =
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] italic text-slate-700 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             I
+          </button>
+          <button
+            type="button"
+            title="Clear formatting on the selection"
+            aria-label="Clear formatting"
+            onClick={clearArticleFormatting}
+            className="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            Tx
           </button>
           <span className="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
           <div className="flex shrink-0 items-center gap-0.5">

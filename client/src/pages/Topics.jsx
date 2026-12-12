@@ -44,9 +44,14 @@ const Topics = () => {
         </div>
 
         {loading ? (
-          <p className="text-center text-slate-500 dark:text-slate-400">
-            Loading...
-          </p>
+          <div className="space-y-2" role="status" aria-label="Loading tracks">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-16 animate-pulse rounded-lg bg-slate-200/70 dark:bg-slate-800/70"
+              />
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
           <p className="text-center text-slate-500 dark:text-slate-400 py-6">
             No tracks yet — check back soon.

@@ -1,4 +1,11 @@
-# EatCode.io — Work Summary Log
+- Opened **PR #15** against master: https://github.com/Avneet-singh-rainu/DSA-platform/pull/15
+- Diff: 34 files, +38/−391 (31 build files removed, plus .gitignore and the two docs files). GitHub reports **MERGEABLE / CLEAN**.
+- Netlify deploy-preview **passed** building from source with client/build untracked, which confirms the deploy path does not rely on the committed bundle. The Header rules / Redirect rules checks are Netlify housekeeping and cleared on the final status refresh.
+
+- Opened **PR #16** against master: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
+- Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
+- client/build was rebuilt locally after the branch switch so the local preview serves the fixed bundle (index-CfEUyOUC.js); it is not part of the PR.
+- Existing annotations do not need migrating: the same stored ranges now render as per-segment formatting instead of relocating copy. The **Tx** palette button clears any that were saved against older text.ummary Log
 
 > Rule: every response ends with a summary of what was done and which files
 > changed, and that summary is appended here.
@@ -362,8 +369,101 @@
 - `client/build/**` — untracked (still present locally)
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 
+## 2026-12-08 — Fix scrambled text when formatting a multi-block selection
+
+- **Symptom:** selecting text across paragraphs (or tapping Bold / Italic / A+ on such a selection) injected stray fragments into the article — e.g. `IVF-Flat`, `ed a rebuild.`, `Tun`, `6. Real-wo` — and only part of the selection changed size. The junk came back on every reload because the saved format annotation was replayed each time, which made it look like a browser-cache problem.
+- **Cause:** formats were applied with `range.extractContents()` + `range.insertNode()`. A range that starts inside one block and ends inside another makes `extractContents` split those blocks and move the middle ones; re-inserting that fragment inside a single inline wrapper relocates copy to the start of the range. Hence the fragments and the partially resized text. The stored offsets themselves were fine.
+- **Fix:** `applyFormatsToDom` no longer moves DOM. Each annotation is resolved to per-text-node slices and wrapped in place with `splitText`, so document order and character offsets are untouched. Bold, italic and size now cover every character of the selection exactly once, including across paragraphs, list items and inline code.
+- **Related fixes:** overlapping entries of the same property are trimmed (later wins) so sizes never nest and compound (`1.15em` inside `1.15em`); ranges are clamped to the current article length so stale offsets cannot target text that no longer exists; the wrappers are re-applied if React rebuilds the article DOM while the annotation list is unchanged.
+- **Recovery path:** added a **Tx** button to the selection palette that removes every bold/italic/size annotation overlapping the selection, so any formatting saved against older article text can be cleared.
+- Verified with a standalone simulation of the wrapping algorithm: every `(start, end)` pair on a three-block fixture keeps the text byte-identical and the wrapped run equals the requested slice. `npm run build` passes.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx` — segment-based format wrapping, overlap trimming, range clamping, DOM-rebuild recovery, clear-formatting action
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
 ### Follow-up — PR opened
 
 - Opened **PR #15** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/15
 - Diff: 34 files, +38/−391 (31 build files removed, plus `.gitignore` and the two docs files). GitHub reports **MERGEABLE / CLEAN**.
 - Netlify `deploy-preview` **passed** building from source with `client/build` untracked, which confirms the deploy path does not rely on the committed bundle. The `Header rules` / `Redirect rules` checks are Netlify housekeeping and cleared on the final status refresh.
+
+- Opened **PR #16** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
+- Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
+- `client/build` was rebuilt locally after the branch switch so the local preview serves the fixed bundle (`index-CfEUyOUC.js`); it is not part of the PR.
+- Existing annotations do not need migrating: the same stored ranges now render as per-segment formatting instead of relocating copy. The **Tx** palette button clears any that were saved against older text.
+
+## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
+
+- **Text size now follows the app setting.** The guide sidebar used fixed pixel sizes (`text-[15px]`, `text-[13px]`, `text-[14px]`, `text-[11px]`, `text-[12px]`, `text-[10px]`), so Compact/Large/Extra large in Settings only changed the rest of the app. All sidebar typography is now in rem (`0.9375rem`, `0.875rem`, `0.75rem`, `0.625rem`) and scales with the preset.
+- **Readability pass on the sidebar:** guide titles are one step larger (0.9375rem instead of 0.875rem), row padding increased (`py-2`), inactive titles darkened to `slate-700` / `slate-200`, numbers and count badges darkened, search placeholder and counts given more contrast.
+- **Submenu headers are no longer bold.** Group names dropped `font-bold uppercase tracking-[0.1em]` and are now `font-medium` normal case at 0.875rem, with active rows marked by colour, background and the emerald rail instead of heavy weight.
+- **Completed ticks in the menu:** the sidebar now loads the reader's completions (same `Completed` rows as the dashboard and solved filter) and shows a green ✓ next to every finished guide. Marking an article done from its header updates the menu immediately through a `eatcode:completed` window event dispatched by `ArticleView`, and reverts if the API call fails.
+- `npm run build` passes; `client/build` is ignored (PR #15 policy) and rebuilt locally only.
+
+### Files changed
+
+- `client/src/components/TrackDocs.jsx` — rem typography, contrast/padding, non-bold group headers, completion state, ✓ per completed guide
+- `client/src/components/ArticleView.jsx` — dispatch `eatcode:completed` on completion toggle (and on rollback)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- Opened **PR #17** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/17 — 4 files, **+128/−11**, **MERGEABLE / CLEAN**.
+- PR #16 (formatting fix) was squash-merged while this was in flight (`079b7a6`), so `origin/master` was merged into the branch; the only conflicts were the two summary files at the tail, resolved by keeping both entries.
+- `client/build` is not part of the diff; it was rebuilt locally from the merged source so the preview shows both the sidebar changes and the formatting fix.
+
+### Settings expansion — Reading, Behaviour, Guide sidebar
+
+- **Reading** (articles only, never problem statements): article font (Serif/Sans), line width (Full/Comfortable ~44rem/Narrow ~34rem), line spacing (Tight 1.55/Normal 1.75/Relaxed 2). Applied by wrapping the guide body in `.reader-surface` and reading `data-reading-font` / `data-reading-width` / `data-line-spacing` from `<html>`.
+- **Behaviour:** "Mark as done when I reach the end" (auto-completes once you scroll to the bottom; requires a real scroll so short guides do not self-tick), "Wrap long code lines" (`white-space: pre-wrap` on article `pre`), "Reduce motion" (kills animations/transitions app-wide).
+- **Guide sidebar:** opens Open/Collapsed (same `eatcode-docs-sidebar` key the sidebar already uses) plus a Reset width button for `eatcode-docs-sidebar-width`.
+- New `client/src/hooks/useReaderSettings.js` stores each preference per device, applies it as a `<html>` attribute, syncs across tabs/hook instances, and fires `eatcode:reader-settings`.
+- `client/index.html` applies the stored reader attributes before first paint (no flash).
+- `ArticleView` now exposes `setDoneState` (used by the header tick, sidebar event and auto-complete) and resets the auto-done latch per article; the guide body is wrapped in `.reader-surface`.
+- `Settings.jsx` rewritten with reusable `Choice` and `Toggle` components; all values are predefined presets, no free input.
+- `npm run build` passes; bundle/CSS checks confirm the attribute rules and settings keys ship.
+
+## 2026-12-11 — Reader navigation, menu progress, zen mode, palette, TOC, toasts, comfort extras
+
+- **Reader navigation:** Prev/Next buttons under every guide, J/K to move, D to tick done, B to bookmark, `/` to focus search, `?` for a shortcut sheet. The sidebar remembers expanded groups and scrolls the current guide into view.
+- **Menu progress:** the sidebar now shows a thin progress bar on partially-read guides, a "Continue reading" block with the three most recent in-progress guides, and an "x of y done" bar under the search box. The last guide read per track reopens automatically.
+- **Zen mode:** a ⤢ button (or Z) hides the navbar and sidebar; Esc restores them.
+- **Command palette:** Ctrl/⌘+K (or the navbar search button) jumps to any page, track, guide or problem, with recent picks.
+- **Table of contents:** guides get a collapsible "On this page" list built from their headings, with anchor scrolling.
+- **Toasts with Undo:** bookmark, done and clear-formatting actions confirm with an undoable toast; track and explore loading states are skeletons instead of bare text.
+- **Comfort extras:** Atkinson Hyperlegible font option, left/justified alignment, optional hyphenation, and a reading ruler band that follows the pointer.
+- All preferences stay per-device, predefined presets only; no backend changes. `npm run build` passes.
+
+### Follow-up — PR opened
+
+- Opened **PR #18** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/18 — 17 files, **+1245/−18**, **MERGEABLE / CLEAN**, Netlify deploy preview passed.
+- PR #17 (sidebar legibility + reader settings) was merged as `2bee076` while this batch was finishing, so the work was cherry-picked onto a fresh branch from `master` instead of reusing the merged branch.
+
+## 2026-12-11 - Rich-text paste in notes and the article editor
+
+- **What changed:** copying a formatted answer (ChatGPT, Google Docs, Notion, a web page) and pasting it into an EatCode editor now keeps the formatting instead of collapsing to plain text. Reader notes use a compact visual editor, so the paste and the saved note look the same.
+- **Notes editor:** editing a note opens a small TipTap editor with a toolbar (bold, italic, strikethrough, two heading sizes, bullet/numbered list, quote, inline code, code block, link, clear formatting). ⌘/Ctrl+Enter saves, Esc cancels. Notes are still stored as **Markdown**, so the existing renderer, title extraction, search, annotations and sync are unchanged.
+- **Paste handling:** the clipboard's HTML flavour is sanitised (scripts, styles, iframes, forms, event handlers and `javascript:` links removed) and normalised before it reaches the editor: ChatGPT/Docs wrapper divs and line-per-`<code>` blocks become a single fenced code block with its language, style-only bold/italic become real marks, background colours become highlights, and tables/links/images survive.
+- **Colour syntax round-trip:** `==yellow:text==` and `++red:text++` still work. The sanitizer moves colour and highlight styles into the shape TipTap stores, and the Markdown conversion puts emphasis inside the colour token (`**++red:text++**`, not `++red:**text**++`), so re-opening and saving a note leaves it unchanged.
+- **Article editor:** the Admin TipTap editor now applies the same normalisation to pasted HTML, keeps pasted markup when the clipboard also carries an image file, and the helper text mentions formatted paste.
+- **Safety:** images pasted into notes must be ordinary URLs (inline `data:` images are not accepted from the clipboard and SVG data URLs are rejected everywhere), links must use `http(s)`, `mailto:`, `tel:` or a relative path, and table spans/alt/title are the only other attributes kept.
+- **Implementation:** new `client/src/utils/clipboardHtml.js` (sanitiser + Turndown/GMF conversion) and `client/src/components/NoteEditor.jsx`; `MarkdownContent.jsx` renders note tables/images and swaps the textarea for the editor; `index.css` gains compact `.note-editor` typography. Two MIT dependencies added: `turndown` and `turndown-plugin-gfm`.
+- No backend or schema changes, nothing paid, no preset text sizes changed. `npm run build` passes.
+- Manual test: open any guide, add or edit a note, paste a formatted ChatGPT reply, check headings/bold/lists/code/table appear, save, reload - the note still shows the formatting. Repeat in Admin > article editor.
+
+### Follow-up - PR opened
+
+- Opened **PR #19** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/19 - 9 files, **+848/−48**, **MERGEABLE / CLEAN**, Netlify deploy preview passed (https://deploy-preview-19--eatcode.netlify.app).
+- PR #18 was already merged (`37e69d0`) when this batch finished, so the work was committed on a fresh branch from `master` (`feat/note-rich-paste`).
+- `client/build/**` was rebuilt locally for the preview only and is not part of the diff.
+
+## 2026-12-12 - Sidebar: numeric progress and per-guide done toggle + blank-page fix
+
+- **Progress bars → numbers:** removed the bar under the "x/y done" counter; shows "x/y done" and "z%" side by side. Replaced the faint per-guide progress line with a small rounded percentage badge.
+- **Mark as done from the sidebar:** every guide row gets a toggle button beside its bookmark star — empty circle until done, green tick when done. Uses the same `/user/:id/complete/:key` endpoint as the article header and D shortcut. Announces `eatcode:completed` so the open article's header tick updates immediately, with an undoable toast. Not signed in? Redirects to `/login`.
+- `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
+- **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
+- `npm run build` passes.
+

@@ -12,6 +12,7 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
 import Underline from "@tiptap/extension-underline";
 import { isHtmlContent } from "../utils/contentFormat";
+import { normalizePastedHtml } from "../utils/clipboardHtml";
 import { markdownToHtml } from "../utils/markdownToHtml";
 import api from "../utils/authApi";
 import { API_BASE } from "../utils/apiBase";
@@ -168,8 +169,18 @@ const TipTapEditor = ({ initialContent = "", onChange, onAddImages }) => {
     content: initialHtml,
     onUpdate: ({ editor: ed }) => onChange?.(ed.getHTML()),
     editorProps: {
+      // Keep pasted HTML (ChatGPT, Docs, Notion, web pages) but strip
+      // scripts/handlers and normalise the markup TipTap understands.
+      transformPastedHTML: (html) =>
+        normalizePastedHtml(html, { allowDataImages: true }),
       handlePaste: (_view, event) => {
-        if (event.clipboardData?.files?.length) {
+        // A copied ChatGPT answer can carry both HTML and an image file. Let
+        // the formatted HTML through in that case; only take the file path
+        // when the clipboard is an image/screenshot with no markup.
+        if (
+          event.clipboardData?.files?.length &&
+          !event.clipboardData.getData("text/html")
+        ) {
           insertFiles(event.clipboardData.files);
           return true;
         }
@@ -389,7 +400,10 @@ const TipTapEditor = ({ initialContent = "", onChange, onAddImages }) => {
       <EditorContent editor={editor} className="tiptap-editor" />
 
       <div className="flex items-center justify-between border-t border-slate-200 px-3 py-1.5 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
-        <span>Visual editor — paste or drag images straight in.</span>
+        <span>
+          Visual editor — paste formatted text (ChatGPT, Docs, Notion) or drag
+          images straight in.
+        </span>
         <span>{wordCount} words</span>
       </div>
     </div>

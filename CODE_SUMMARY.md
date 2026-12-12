@@ -433,6 +433,37 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `client/.gitignore`
 - `client/build/**` — removed from the index (ignored, kept locally)
+## 2026-12-08 — Fix scrambled text when formatting a multi-block selection
+
+### Root cause
+
+`applyFormatsToDom` built the format wrapper with `range.extractContents()` + `range.insertNode()`. When the range crossed block boundaries the DOM spec has `extractContents` split the partial blocks and move the fully covered ones into the fragment; `insertNode` then dropped that block-level fragment inside a single `<strong>`/`<em>`/`<span>`, which relocates the selected copy to the start of the range. Result: stray fragments pulled to the top of the article and only part of the selection styled. Because the annotation was saved as character offsets and replayed on every load, the damage reappeared each time.
+
+### What was done
+
+- Removed `range.extractContents()`/`insertNode()` entirely (also removed the `rangeFromOffsets` dependency from the apply path).
+- `wrapTextSlice(node, from, to, entry)`: splits a text node with `splitText` and wraps only that slice, in place. Document order and total character count are unchanged.
+- `applyFormatsToDom(root, list)` now:
+  1. unwraps the previous `[data-format]` pass,
+  2. computes `textLength(root)` once,
+  3. trims same-property overlaps (`trimFormatOverlaps`, later entry wins) so sizes cannot nest and compound,
+  4. clamps each range to the current text length and drops empty ranges,
+  5. walks article text nodes (notes excluded by `createTextWalker`), collects intersecting slices and wraps them back-to-front so splitting never invalidates a later segment.
+- The format effect compares a signature *and* checks that wrappers still exist (`root.querySelector("[data-format]")`), so a React rebuild of the article DOM no longer leaves the annotations unapplied.
+- `clearArticleFormatting()` + a `Tx` palette button: removes every `format` annotation overlapping the selection, giving readers a way to clear formatting saved against older article text.
+- `textLength` imported from `utils/textPosition`.
+
+### Verification
+
+- Standalone simulation (temp harness mirroring the new algorithm with a three-block fixture: `<p>`, `<h3>`, `<p>`):
+  - targeted cases pass: single node, adjacent nodes, cross-block, cross-all-blocks with `size: xl`, overlapping sizes, stale range past the end, fully out of range, zero length.
+  - exhaustive loop over every `(start, end)` pair: text is byte-identical to the original after formatting, the wrapped run concatenates exactly to `text.slice(start, end)`, and zero-length ranges create no wrapper.
+- `npm run build` passes; `client/build` is ignored (PR #15 policy) so it is not part of this diff.
+- No in-browser testing; owner verifies on the HNSW article.
+
+### Files changed
+
+- `client/src/components/MarkdownContent.jsx`
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 
 ### Follow-up — PR opened
@@ -440,3 +471,172 @@ articles, HTML/TipTap articles, and reader notes):
 - PR #15 (`chore/untrack-client-build` → `master`): 34 files, +38/−391; state OPEN, **MERGEABLE / CLEAN**.
 - Netlify deploy preview passed with the bundle untracked, verifying `netlify.toml` builds `client/` from source.
 - Branch commits: `95bc375` (untrack + gitignore) and the docs commit appended here.
+- PR #16 (`fix/selection-format-junk` → `master`): 3 files, +168/−18, **MERGEABLE / CLEAN**.
+- Branch commit contains the algorithm change, the overlap trimming, the DOM-rebuild re-apply guard, the Tx action and these docs entries.
+- Local `client/build` rebuilt to `index-CfEUyOUC.js` (ignored, not committed), verified to contain the new "Clear formatting" action.
+
+## 2026-12-08 — Sidebar legibility + completed ticks in the guide menu
+
+### What was done
+
+- `TrackDocs.jsx` typography converted from px to rem so the `/settings` text-size preset scales it:
+  - sidebar heading `text-[15px]` → `text-[0.9375rem]`, count badge `text-[11px]` → `text-[0.75rem]`;
+  - search input `text-[15px]` → `text-[0.9375rem]`;
+  - group header `text-[13px]` → `text-[0.875rem]`; chevron `text-[10px]` → `text-[0.625rem]`; group count `text-[11px]` → `text-[0.75rem]`;
+  - guide title `text-[14px]` → `text-[0.9375rem]`, index `text-[12px]` → `text-[0.75rem]`, bookmark `text-[15px]` → `text-[0.9375rem]`.
+- Contrast/legibility: group header `text-slate-600`/`slate-300` (was `slate-500`/`slate-400`), inactive guide `text-slate-700`/`slate-200` (was `slate-600`/`slate-300`), numbers and counts darkened, search placeholder `slate-500`/`slate-400`, row padding `py-[7px]` → `py-2`, index column `w-4` → `min-w-4`.
+- Group headers (`font-bold uppercase tracking-[0.1em]`) changed to `font-medium tracking-normal`; active guide uses `font-medium` + emerald colour/background/rail instead of `font-semibold`.
+- Completed state in the sidebar:
+  - `getStoredUser()` helper + `completedIds` state;
+  - mount effect resolves the signed-in user (`fetchUserByid`) and stores `completed.map(c => c.questionId)` in a `Set`;
+  - `eatcode:completed` window listener adds/removes an id when the article header tick is toggled;
+  - each completed guide renders a `✓` (`text-emerald-600` / `slate` dark variant) before the bookmark star.
+- `ArticleView.jsx`: `toggleDone` dispatches `window.dispatchEvent(new CustomEvent("eatcode:completed", { detail: { id: key, done } }))` on success and on rollback, so the menu updates without refetching.
+
+### Verification
+
+- `npm run build` passes.
+- No in-browser testing; owner verifies by changing Settings → Text size and watching the guide sidebar, and by marking an article done from its header.
+
+### Files changed
+
+- `client/src/components/TrackDocs.jsx`
+- `client/src/components/ArticleView.jsx`
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
+### Follow-up — PR opened
+
+- PR #17 (`feat/sidebar-legibility-completed` → `master`): 4 files, +128/−11, **MERGEABLE / CLEAN**.
+- `origin/master` merged after PR #16 landed; `SUMMARY.md` / `CODE_SUMMARY.md` tail conflicts resolved by keeping both sections, build files taken from master so no bundle churn enters the diff.
+- Local `client/build` rebuilt from the merged tree for preview only.
+
+### Settings expansion — Reading, Behaviour, Guide sidebar
+
+#### What was added
+
+- `client/src/hooks/useReaderSettings.js` (new): per-device preferences with an attribute-based application layer.
+  - Fields: `readingFont` (`serif|sans`), `readingWidth` (`full|comfortable|narrow`), `lineSpacing` (`tight|normal|relaxed`), `codeWrap` (bool), `reduceMotion` (bool), `autoComplete` (bool).
+  - Storage keys `eatcode-reading-font`, `eatcode-reading-width`, `eatcode-line-spacing`, `eatcode-code-wrap`, `eatcode-reduce-motion`, `eatcode-auto-complete`; applied as `data-reading-font` etc. on `<html>` (all except `autoComplete`, which has no attribute).
+  - `readReaderSettings`, `applyReaderSettings`, `useReaderSettings`, `SIDEBAR_STATE_KEY`, `SIDEBAR_WIDTH_KEY`, `DEFAULT_SIDEBAR_WIDTH`; writes on change, syncs via `storage` + `eatcode:reader-settings`, equality check prevents feedback loops.
+- `client/index.html`: the pre-paint script now also copies stored reader keys to their `data-*` attributes, so an article never flashes the default typeface/width/spacing.
+- `client/src/index.css`:
+  - `[data-reading-font="sans"] .reader-surface .font-reading` → system sans, zero letter-spacing (scoped to articles).
+  - `[data-reading-width="comfortable|narrow"] .reader-surface .markdown-body` → 44rem / 34rem max-width, auto margins.
+  - `[data-line-spacing="tight|relaxed"] .reader-surface .markdown-body` → 1.55 / 2.
+  - `[data-code-wrap="on"] .reader-surface .markdown-body pre` → `pre-wrap` + `anywhere`.
+  - `[data-reduce-motion="on"] *` → near-zero animation/transition durations, `scroll-behavior: auto`.
+- `client/src/pages/Settings.jsx`: new `Choice` and `Toggle` primitives; sections **Reading** (font, line width, line spacing + live preview), **Behaviour** (auto-mark done, wrap code, reduce motion), **Guide sidebar** (Open/Collapsed via the sidebar’s existing storage key, Reset width).
+- `client/src/components/ArticleView.jsx`:
+  - `setDoneState(next)` as a `useCallback`, shared by `toggleDone`, the `eatcode:completed` event and auto-complete.
+  - Auto-complete effect watches both card and window scroll, requires at least one scroll, latches via `autoDoneRef`, resets on article `key` change.
+  - Article body wrapped in `<div className="reader-surface">` so width/spacing are article-only.
+
+#### Verification
+
+- `npm run build` passes; built CSS contains `data-reading-font`, `data-reading-width`, `data-code-wrap`, `data-reduce-motion`, `reader-surface`; built JS contains the storage keys and the new Settings copy.
+- No in-browser testing per project convention.
+
+## 2026-12-11 — Reader navigation, menu progress, zen mode, palette, TOC, toasts, comfort extras
+
+### What was added
+
+- `client/src/utils/toast.js` + `client/src/components/Toaster.jsx`
+  - `toast(message, { actionLabel, onAction, duration })` dispatches `eatcode:toast`; `<Toaster />` (mounted in `App`) renders up to 3 bottom-centre toasts with a one-shot Undo and auto-dismiss.
+  - Wired to bookmark toggles (`TrackDocs`), done toggles and auto-complete (`ArticleView`), and "clear formatting" (`MarkdownContent`).
+- `client/src/components/CommandPalette.jsx`
+  - Ctrl/⌘+K or the navbar/mobile search button (`eatcode:palette-open`) opens a cached list of pages, tracks, guides and problems from `fetchTracks()` + `fetchAllTopics()`.
+  - Arrow/Enter keyboard flow, recent picks (`eatcode-palette-recents`, max 5), track navigation, guide navigation via router state `{ guideId }`, problem deep links.
+- `client/src/hooks/useZenMode.js`
+  - Applies `data-zen="on"` on `<html>`, listens for `eatcode:zen-toggle`, toggles on `Z` and exits on Esc; ignores inputs/contenteditable.
+- `client/src/index.css`
+  - Zen rules hide `[data-app-chrome]`, `[data-docs-sidebar]` and `[data-docs-chrome]`.
+  - `.reading-ruler` band (light/dark), Atkinson Hyperlegible rule, justified text, hyphenation, and heading `scroll-margin-top`.
+- `client/src/index.html`
+  - Loads Atkinson Hyperlegible; pre-paint script also applies `data-text-align`, `data-hyphenate`, `data-reading-ruler`.
+- `client/src/hooks/useReaderSettings.js`
+  - `TEXT_ALIGNS` plus `textAlign`, `hyphenate`, `readingRuler` fields; `legible` font option; `textAlign` in `options`.
+- `client/src/pages/Settings.jsx`
+  - Reading gains **Text alignment**; Behaviour gains **Hyphenate long words** and **Reading ruler**; preview reflects alignment/hyphenation.
+- `client/src/components/MarkdownContent.jsx`
+  - `headingSlug` helper, new `onHeadings` prop, an effect that assigns unique heading ids and reports `{ id, text, level }`; clear-formatting now raises an undoable toast.
+- `client/src/components/ArticleView.jsx`
+  - TOC state from `onHeadings`, collapsible "On this page" card, anchor scrolling.
+  - Reading ruler pointer tracking (fine-pointer devices only).
+  - Zen button in the header; listens for `eatcode:toggle-done` / `eatcode:toggle-bookmark`.
+  - `setDoneState` emits an undoable toast; `setDoneStateRef` lets Undo re-enter it; per-article reset clears TOC/ruler.
+  - Progress updates dispatch `eatcode:progress` for the sidebar.
+- `client/src/components/TrackDocs.jsx`
+  - `initialId` prop for palette navigation; last-read-per-track (`eatcode-last-guide:<track>`).
+  - Expanded groups persisted in `eatcode-docs-groups`; active guide scrolled into view (`data-guide-id`).
+  - Keyboard layer (J/K/D/B///?), help sheet, `/?` button in the sidebar header.
+  - Progress map from `eatcode-progress:<id>`, `eatcode:progress` listener, "Continue reading" block, per-guide progress bar, completed-count bar.
+  - Prev/Next footer; bookmark toast; `data-docs-sidebar` / `data-docs-chrome` markers for zen.
+- `client/src/pages/TrackTopics.jsx`
+  - Passes `location.state.guideId` as `initialId`; skeleton loading rows.
+- `client/src/pages/Topics.jsx` — skeleton track cards.
+- `client/src/components/Navbar.jsx`
+  - `data-app-chrome` on the header; desktop search button (⌘K) and mobile search icon dispatch `eatcode:palette-open`.
+- `client/src/App.jsx`
+  - Mounts `useZenMode()`, `<CommandPalette />` and `<Toaster />`.
+
+### Verification
+
+- `npm run build` passes; bundle contains the palette event, toasts, progress event, sidebar markers, Atkinson font, "On this page", "Keyboard shortcuts" and "Continue reading".
+- No browser testing per project convention; owner verifies locally.
+
+### Follow-up — PR opened
+
+- PR #18 (`feat/reader-ux` → `master`): 17 files, +1245/−18, **MERGEABLE / CLEAN**; deploy preview passed.
+- Base is `master` @ `2bee076` (PR #17 squash). The equivalent commit also exists on the merged `feat/sidebar-legibility-completed` branch as `0f0ee20`; PR #18 carries the rebased copy `40705a1`.
+- Local `client/build` is tracked on `master` (PR #15 not merged yet), was rebuilt for preview only, and is not part of the diff.
+
+## 2026-12-11 - Rich-text paste (notes editor + article editor)
+
+- `client/src/utils/clipboardHtml.js` (new)
+  - `normalizePastedHtml(html, { allowDataImages })`: parses clipboard HTML with `DOMParser`, drops `script/style/noscript/iframe/object/embed/form/input/button/select/textarea/link/meta/base/svg`, removes `on*`, `srcdoc`, `formaction`, and unsafe `href`/`src` (links: `http(s)`, `mailto:`, `tel:`, `#`, relative; images: `http(s)`, relative, optionally raster `data:` only).
+  - Normalisers: `normalisePre` collapses ChatGPT/Docs `<pre>` wrappers and line-per-`<code>` blocks into one `<pre><code class="language-x">`; `normaliseStyledSpans` turns `font-weight/font-style` spans into `strong`/`em`; `normaliseHighlights` turns background styles into `<mark>`; `normaliseFormattingColors` moves colour/highlight inside emphasis so the Markdown token stays valid; `normaliseTables` restores a header row (adds a blank one for headerless tables) and drops TipTap colgroups; `normaliseListItems` unwraps TipTap's paragraph-in-`li` to keep lists tight.
+  - `htmlToMarkdown(html, options)`: singleton Turndown (`atx` headings, `-` bullets, fenced code, `*`/`**` emphasis) + `turndown-plugin-gfm`; custom rules keep the language on fences, turn colour spans into `++name:text++` and marks into `==name:text==` using the app's existing colour maps; falls back to plain text if conversion throws.
+- `client/src/components/NoteEditor.jsx` (new)
+  - Compact TipTap editor (StarterKit, Color, TextStyle, Highlight, Link, Image, Table/Row/Header/Cell) with a toolbar (B/I/S, H2/H3, bullet/numbered list, quote, inline code, code block, link, clear formatting), `transformPastedHTML={normalizePastedHtml}`, mount-only markdown -> HTML via `markdownToHtml`, and `onUpdate` -> `htmlToMarkdown(ed.getHTML(), { allowDataImages: true })`.
+  - ⌘/Ctrl+Enter saves, Esc cancels; toolbar active state follows transactions; footer hint "Paste from ChatGPT, Docs or Notion".
+- `client/src/components/MarkdownContent.jsx`
+  - `NoteCard` uses `NoteEditor` instead of the textarea; `save(nextMarkdown)` accepts the editor's Markdown; removed the manual focus timer and `formatSelection` textarea helper.
+  - Note renderer gains `table`/`th`/`td` and lazy `img` components (keeps `urlTransform` so stored data images still render).
+- `client/src/components/TipTapEditor.jsx`
+  - `transformPastedHTML` -> `normalizePastedHtml(html, { allowDataImages: true })` for the Admin editor.
+  - `handlePaste` only intercepts clipboard files when there is no `text/html`, so a ChatGPT copy with an image file still pastes its formatting.
+  - Footer text mentions formatted paste.
+- `client/src/index.css` - `.note-editor .ProseMirror` compact typography (14px, 84px min / 360px max height), tighter heading sizes and code blocks.
+- `client/package.json` / `client/package-lock.json` - `turndown@^7.2.5`, `turndown-plugin-gfm@^1.0.2` (both MIT).
+
+### Verification
+
+- jsdom harness: a synthetic ChatGPT-style clipboard payload produced headings, bold/italic, style-bold, highlight, nested/ordered lists, fenced `jsx` code, quote, GFM table, link and image, while `<script>`, `javascript:` links and SVG data images were removed; 17/17 checks passed.
+- Round-trip test: note Markdown -> editor HTML -> Markdown is byte-identical on the second open/save (headings, colours, lists, code, table, image).
+- WYSIWYG test with TipTap: pasted HTML survives parsing; `**++red:text++**` and `***++red:text++***` keep emphasis inside the colour token; tables regain a GFM header row after TipTap's colgroup.
+- `npm run build` passes; bundle contains "Paste from ChatGPT", `note-editor`, `transformPastedHTML` and the Turndown runtime.
+- No browser testing per project convention; owner verifies locally.
+
+### Follow-up - PR opened
+
+- PR #19 (`feat/note-rich-paste` -> `master`): 9 files, +848/-48, **MERGEABLE / CLEAN**; Netlify deploy preview passed.
+- Branched from `master` @ `37e69d0` (PR #18 squash) because #18 merged before this work was pushed.
+- Local `client/build` was rebuilt for the preview only and is not committed.
+
+## 2026-12-12 - Sidebar numeric progress + per-guide done toggle + blank-page fix
+
+- `client/src/components/TrackDocs.jsx`
+  - Header progress row: removed the `<span>` bar; now shows "x/y done" on the left and "z%" on the right.
+  - Guide rows: removed the absolute-positioned partial-progress bar; partial reads show a rounded `NN%` badge before the actions.
+  - Replaced the static completion tick with a toggle button (`○` -> `✓`, `aria-pressed`, tooltips "Mark as done"/"Mark as not done") mirroring the bookmark star's hover-reveal styling.
+  - New `markArticleDone(id, next)`: checks the stored user (redirects to `/login` when absent), announces `eatcode:completed` optimistically, `PUT`s `${API_BASE}/user/:uid/complete/:id`, shows an undoable toast, reverts the announcement on failure or 401.
+- `client/src/components/ArticleView.jsx`
+  - Adds an `eatcode:completed` listener scoped to its guide id so the header tick settles to the value announced by the sidebar.
+  - Added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes. This fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article: `applyFormatsToDom` mutates the DOM directly, and without a fresh mount React's reconciliation conflicted with the manually added `<span data-format>` wrappers.
+- `client/src/components/MarkdownContent.jsx`
+  - `applyFormatsToDom` now skips `el.remove()` for nodes no longer attached to the document, preventing the same `removeChild` error if React already removed them.
+
+### Verification
+
+- `npm run build` passes. Lint output for the touched files shows only pre-existing `react/prop-types` / unused-React entries.
+- No browser testing per project convention; owner verifies locally.
