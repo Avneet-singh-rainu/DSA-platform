@@ -618,3 +618,10 @@ articles, HTML/TipTap articles, and reader notes):
 
 - `npm run build` passes. Lint output for the touched files shows only pre-existing `react/prop-types` / unused-React entries.
 - No browser testing per project convention; owner verifies locally.
+
+## 2026-12-12 - Cache fix on login/logout + sidebar full height/width
+
+- **Cache stale on login/logout:** `window.location.reload()` added after successful login (`Login.jsx`) and after logout (`Navbar.jsx`). Without this, the Redux/sessionStorage state changed but the page kept showing stale cached sidebar/bookmark/completion data until a manual refresh.
+- **Sidebar full height/width:** Desktop sidebar now uses `lg:h-screen` instead of `lg:h-[calc(100vh-6rem)]`/`lg:top-[4.5rem]` (removes the 6rem top gap). Width constraint changed from `max-w-sm` to `max-w-[calc(100vw-2rem)]` so it extends fully to the left edge with `left-0` and no side padding/gap. Mobile sidebar already had `inset-y-0` (full height) and `left-0`.
+- `npm run build` passes. Lint shows only pre-existing `react/prop-types` / unused-React entries.
+- No browser testing per project convention; owner verifies locally.

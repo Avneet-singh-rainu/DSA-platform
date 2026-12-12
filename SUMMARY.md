@@ -442,3 +442,15 @@
 - `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
 - **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
 - `npm run build` passes.
+
+## 2026-12-12 - Cache fix on login/logout + sidebar full height/width
+
+- `client/src/pages/Login.jsx` — `handleSubmit` now calls `window.location.reload()` on successful login instead of only `navigate("/")`, so the new session takes effect immediately and stale cached sidebar/completion data is cleared.
+- `client/src/components/Navbar.jsx` — `handleLogOut` now calls `window.location.reload()` after `dispatch(logOut())`, so logging out clears stale cached user data and the sidebar reflects the signed-out state.
+- `client/src/components/TrackDocs.jsx` — Desktop sidebar: `lg:h-[calc(100vh-6rem)]` + `lg:top-[4.5rem]` replaced with `lg:h-screen` (full viewport height, flush to top). `max-w-sm` replaced with `max-w-[calc(100vw-2rem)]` so the sidebar extends fully to the left edge with `left-0` and no side gap. Mobile keeps `inset-y-0` (full height) + `left-0`.
+- `npm run build` passes. Lint shows only pre-existing entries.
+
+### Verification
+
+- `npm run build` passes.
+- No browser testing per project convention; owner verifies locally.
