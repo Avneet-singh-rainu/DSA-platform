@@ -1,4 +1,11 @@
-# EatCode.io — Work Summary Log
+- Opened **PR #15** against master: https://github.com/Avneet-singh-rainu/DSA-platform/pull/15
+- Diff: 34 files, +38/−391 (31 build files removed, plus .gitignore and the two docs files). GitHub reports **MERGEABLE / CLEAN**.
+- Netlify deploy-preview **passed** building from source with client/build untracked, which confirms the deploy path does not rely on the committed bundle. The Header rules / Redirect rules checks are Netlify housekeeping and cleared on the final status refresh.
+
+- Opened **PR #16** against master: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
+- Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
+- client/build was rebuilt locally after the branch switch so the local preview serves the fixed bundle (index-CfEUyOUC.js); it is not part of the PR.
+- Existing annotations do not need migrating: the same stored ranges now render as per-segment formatting instead of relocating copy. The **Tx** palette button clears any that were saved against older text.ummary Log
 
 > Rule: every response ends with a summary of what was done and which files
 > changed, and that summary is appended here.
@@ -349,6 +356,19 @@
 - `client/build/**` — rebuilt production assets
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 
+## 2026-12-08 — Stop tracking the client build output (PR #15)
+
+- `client/build/**` is no longer committed, so source changes no longer drag ~18 hashed asset files into every PR.
+- Deployment is unaffected: `netlify.toml` builds `client/` with `npm run build` and publishes `build/`; the Render blueprint (`render.yaml`) only deploys the API.
+- Added `/build` to `client/.gitignore` and ran `git rm -r --cached client/build`, untracking the 31 committed files. The folder remains on disk, so local previews still work.
+- Opened as its own PR because PR #14 was squash-merged before the change landed; this keeps the removal reviewable on its own.
+
+### Files changed
+
+- `client/.gitignore` — `/build` with a short explanation
+- `client/build/**` — untracked (still present locally)
+- `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
+
 ## 2026-12-08 — Fix scrambled text when formatting a multi-block selection
 
 - **Symptom:** selecting text across paragraphs (or tapping Bold / Italic / A+ on such a selection) injected stray fragments into the article — e.g. `IVF-Flat`, `ed a rebuild.`, `Tun`, `6. Real-wo` — and only part of the selection changed size. The junk came back on every reload because the saved format annotation was replayed each time, which made it look like a browser-cache problem.
@@ -364,6 +384,10 @@
 - `SUMMARY.md`, `CODE_SUMMARY.md` — entries appended
 
 ### Follow-up — PR opened
+
+- Opened **PR #15** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/15
+- Diff: 34 files, +38/−391 (31 build files removed, plus `.gitignore` and the two docs files). GitHub reports **MERGEABLE / CLEAN**.
+- Netlify `deploy-preview` **passed** building from source with `client/build` untracked, which confirms the deploy path does not rely on the committed bundle. The `Header rules` / `Redirect rules` checks are Netlify housekeeping and cleared on the final status refresh.
 
 - Opened **PR #16** against `master`: https://github.com/Avneet-singh-rainu/DSA-platform/pull/16
 - Diff: 3 files, **+168/−18**; GitHub reports **MERGEABLE / CLEAN**.
@@ -442,3 +466,4 @@
 - `ArticleView` now listens for `eatcode:completed` for its own guide so the header tick and sidebar toggle can never disagree.
 - **Blank-page fix:** added `key={key}` to the `.reader-surface` wrapper so MarkdownContent remounts cleanly when the article changes — fixes `NotFoundError: removeChild … not a child of this node` that blanked the page when re-opening an article. Also guarded `applyFormatsToDom` against removing nodes React already detached.
 - `npm run build` passes.
+
